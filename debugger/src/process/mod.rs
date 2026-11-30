@@ -166,9 +166,9 @@ pub trait Process: Memory {
     fn wait(&mut self) -> Result<StopReason>;
 }
 
-/// Starts a fresh debuggee for `run`. The live launcher forks, sets
-/// `personality(ADDR_NO_RANDOMIZE)`, `PTRACE_TRACEME`, redirects the child's
-/// stdout/stderr (D5), `execv`s, and waits for the post-exec SIGTRAP.
+/// Starts a fresh debuggee for `run`. The live launcher forks, tries to
+/// disable ASLR, sets `PTRACE_TRACEME`, redirects the child's stdout/stderr
+/// (D5), `execv`s, and waits for the post-exec SIGTRAP.
 pub trait Launcher {
     type Proc: Process;
     fn launch(&mut self) -> Result<Self::Proc>;

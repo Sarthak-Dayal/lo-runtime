@@ -5,9 +5,10 @@
 //!   fail softly (C strings, opening the redirect files, an exec-error pipe)
 //!   happens in the parent before `fork`. The child does only
 //!   async-signal-safe calls: `personality(ADDR_NO_RANDOMIZE)`,
-//!   `ptrace(PTRACE_TRACEME)`, `dup2` of stdin/stdout/stderr, `execv`. If
-//!   `execv` fails, the child writes `errno` to the close-on-exec pipe and
-//!   `_exit`s, so the parent can report why instead of seeing a bare exit.
+//!   `ptrace(PTRACE_TRACEME)`, `dup2` of stdin/stdout/stderr, `execv`. A
+//!   fixed-address ELF can still launch if disabling ASLR returns `EPERM`.
+//!   On a launch failure, the child writes `errno` to the close-on-exec
+//!   pipe and `_exit`s so the parent can report the error.
 //!   The parent then `waitpid`s for the post-exec SIGTRAP and sets
 //!   `PTRACE_O_EXITKILL` so the debuggee dies with the debugger.
 //! - **Memory**: `PTRACE_PEEKDATA`/`POKEDATA`, one aligned 8-byte word at a
@@ -33,6 +34,7 @@ use std::path::PathBuf;
 use std::ptr;
 
 use super::{Launcher, Memory, Process, Regs, StopReason};
+use crate::elf::ElfFile;
 use crate::error::{Error, Result};
 use crate::model::Addr;
 
@@ -113,6 +115,11 @@ impl Launcher for LiveLauncher {
         let output = open_or_null(opts.output.as_ref(), true)?;
         let (err_read, err_write) = cloexec_pipe()?;
 
+        // The engine uses ELF and DWARF addresses directly. ET_EXEC keeps
+        // those addresses valid even when the stack and heap are randomized.
+        let allow_aslr = opts.program.is_file()
+            && ElfFile::open(&opts.program).is_ok_and(|elf| elf.elf_type == libc::ET_EXEC);
+
         // SAFETY: the child runs only async-signal-safe calls on data that was
         // fully prepared above, then execs or `_exit`s.
         let pid = unsafe { libc::fork() };
@@ -128,6 +135,7 @@ impl Launcher for LiveLauncher {
                     stdin.as_raw_fd(),
                     output.as_raw_fd(),
                     err_write.as_raw_fd(),
+                    allow_aslr,
                 )
             }
         }
@@ -182,8 +190,11 @@ unsafe fn child_exec(
     stdin: RawFd,
     output: RawFd,
     err_pipe: RawFd,
+    allow_aslr: bool,
 ) -> ! {
-    let ok = libc::personality(libc::ADDR_NO_RANDOMIZE as libc::c_ulong) != -1
+    let aslr_disabled = libc::personality(libc::ADDR_NO_RANDOMIZE as libc::c_ulong) != -1;
+    let can_launch = aslr_disabled || (allow_aslr && *libc::__errno_location() == libc::EPERM);
+    let ok = can_launch
         && libc::ptrace(libc::PTRACE_TRACEME, 0, ptr::null_mut::<libc::c_void>(), 0) == 0
         && libc::dup2(stdin, 0) != -1
         && libc::dup2(output, 1) != -1
