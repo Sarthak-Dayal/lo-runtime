@@ -1,8 +1,8 @@
 Breakpoint 1 at calls.lo:13 (main)
 Hit breakpoint 1: calls.lo:13
 Stopped: calls.lo:4
-#0   add (n=2) at calls.lo:4
-#1   main () at calls.lo:13
+#0  add (n=2) at calls.lo:4
+#1  main () at calls.lo:13
 n = 2
 Breakpoint 2 at calls.lo:14 (main)
 Hit breakpoint 2: calls.lo:14

@@ -24,7 +24,7 @@ use crate::model::{Addr, TypeId};
 use crate::process::{Launcher, Memory, Process};
 use crate::script::{Expr, SourceExpr};
 use crate::transcript::Event;
-use crate::value;
+use crate::value::{self, RenderMode};
 
 const DR7: usize = 7;
 const SLOTS: usize = 4;
@@ -123,7 +123,10 @@ impl<L: Launcher> Engine<L> {
 
     fn render_watched(&mut self, watch_expr: &Expr, addr: Addr, ty: TypeId) -> Result<String> {
         let mem = running(&mut self.proc)?;
-        let mode = super::eval::render_mode(watch_expr);
+        let mode = match watch_expr {
+            Expr::Field { .. } => RenderMode::Field,
+            _ => RenderMode::Full,
+        };
         value::render_at(mem, &self.debug.program, ty, addr, mode)
     }
 

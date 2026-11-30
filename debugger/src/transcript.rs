@@ -130,7 +130,7 @@ pub fn render(event: &Event) -> String {
                     .join(", ");
                 writeln!(
                     out,
-                    "#{}   {} ({args}) at {}:{}",
+                    "#{}  {} ({args}) at {}:{}",
                     frame.level,
                     frame.function,
                     basename(&frame.file),

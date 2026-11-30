@@ -500,9 +500,9 @@ fn backtrace_unwinds_recursion_through_cfi() {
     assert_eq!(
         text,
         "\
-#0   same (other=null, flag=false, text=null, a=10, b=0, c=0, d=0) at metadata.lo:13
-#1   same (other=null, flag=false, text=null, a=11, b=0, c=0, d=0) at metadata.lo:13
-#2   main () at metadata.lo:28
+#0  same (other=null, flag=false, text=null, a=10, b=0, c=0, d=0) at metadata.lo:13
+#1  same (other=null, flag=false, text=null, a=11, b=0, c=0, d=0) at metadata.lo:13
+#2  main () at metadata.lo:28
 "
     );
 }

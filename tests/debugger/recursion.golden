@@ -3,10 +3,10 @@ Hit breakpoint 1: recursion.lo:4
 n = 3
 Breakpoint 2 at recursion.lo:5 (fact)
 Hit breakpoint 2: recursion.lo:5
-#0   fact (n=0) at recursion.lo:5
-#1   fact (n=1) at recursion.lo:7
-#2   fact (n=2) at recursion.lo:7
-#3   fact (n=3) at recursion.lo:7
-#4   main () at recursion.lo:12
+#0  fact (n=0) at recursion.lo:5
+#1  fact (n=1) at recursion.lo:7
+#2  fact (n=2) at recursion.lo:7
+#3  fact (n=3) at recursion.lo:7
+#4  main () at recursion.lo:12
 n = 0
 Debuggee exited with code 6

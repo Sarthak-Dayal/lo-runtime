@@ -11,8 +11,8 @@
 //!   **dynamic** class: read the descriptor pointer at `obj + 0`, the name
 //!   pointer at `desc + 0` and `name_len` (u32) at `desc + 8`, look the name
 //!   up with [`Program::class_named`], then print inherited fields first by
-//!   walking `parent` root-first. A reference held in a field prints
-//!   `Class@<heap>` with no fields (one level only).
+//!   walking `parent` root-first. References inside the displayed field list
+//!   print as `Class@<heap>`. Objects with no fields also use that form.
 //! - [`RenderMode::Arg`] (backtrace ARGS): non-null references print `<heap>`.
 //! - Registers: signed decimal of the 64-bit value ([`render_register`]).
 //!
@@ -31,13 +31,11 @@ const STRING_BYTES_OFFSET: u64 = 20;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RenderMode {
-    /// `print`, `info locals`, watch old/new values.
+    /// `print`, `info locals`, and watches on variables.
     Full,
     /// Backtrace ARGS.
     Arg,
-    /// A value read out of a field (`print a.f`, `watch a.f`): a reference
-    /// prints `Class@<heap>` without its fields, per the spec's "a
-    /// reference held in a field" rule.
+    /// A watched field that holds an object prints as `Class@<heap>`.
     Field,
 }
 
@@ -156,6 +154,9 @@ fn render_object(mem: &mut dyn Memory, program: &Program, obj: Addr, name: &str)
         )?;
         fields.push(format!("{} = {value}", member.name));
     }
+    if fields.is_empty() {
+        return Ok(format!("{name}@<heap>"));
+    }
     Ok(format!("{name}@<heap> ({})", fields.join(", ")))
 }
 
@@ -252,6 +253,8 @@ mod tests {
             ),
             Type::Pointer { pointee: 6 },
             object("String", 16, None, vec![]),
+            Type::Pointer { pointee: 8 },
+            object("Empty", 16, None, vec![]),
         ];
         let program = Program {
             types,
@@ -269,6 +272,11 @@ mod tests {
         put(&mut mem, 0x200, &0x300_u64.to_le_bytes());
         put(&mut mem, 0x208, &5_u32.to_le_bytes());
         put(&mut mem, 0x300, b"Child");
+        put(&mut mem, 0x20, &0x140_u64.to_le_bytes());
+        put(&mut mem, 0x140, &0x220_u64.to_le_bytes());
+        put(&mut mem, 0x220, &0x330_u64.to_le_bytes());
+        put(&mut mem, 0x228, &5_u32.to_le_bytes());
+        put(&mut mem, 0x330, b"Empty");
         let label = "a\"é\\\n".as_bytes();
         put(&mut mem, 0x410, &(label.len() as u32).to_le_bytes());
         put(&mut mem, 0x414, label);
@@ -283,6 +291,10 @@ mod tests {
         assert_eq!(
             render_at(&mut mem, &program, 2, 0x18, RenderMode::Full).unwrap(),
             "null"
+        );
+        assert_eq!(
+            render_at(&mut mem, &program, 7, 0x20, RenderMode::Full).unwrap(),
+            "Empty@<heap>"
         );
         assert_eq!(render_register(u64::MAX), "-1");
     }

@@ -233,12 +233,12 @@ impl<L: Launcher> Engine<L> {
         })
     }
 
-    /// The transcript's V for a place.
-    fn render(&mut self, frame: &Frame0, place: &Place, mode: RenderMode) -> Result<String> {
+    /// The value displayed by `print` or `info locals`.
+    fn render(&mut self, frame: &Frame0, place: &Place) -> Result<String> {
         match place {
             Place::Typed { addr, ty } => {
                 let mem = running(&mut self.proc)?;
-                value::render_at(mem, &self.debug.program, *ty, *addr, mode)
+                value::render_at(mem, &self.debug.program, *ty, *addr, RenderMode::Full)
             }
             Place::Register(name) => Ok(value::render_register(
                 frame.regs.by_name(name).unwrap_or(0),
@@ -254,7 +254,7 @@ impl<L: Launcher> Engine<L> {
     pub(super) fn print(&mut self, expr: &SourceExpr) -> Result<Vec<Event>> {
         let frame = self.frame0()?;
         let place = self.eval_in(&frame, &expr.expr)?;
-        let value = self.render(&frame, &place, render_mode(&expr.expr))?;
+        let value = self.render(&frame, &place)?;
         Ok(vec![Event::Value {
             expr: expr.text.clone(),
             value,
@@ -326,10 +326,7 @@ impl<L: Launcher> Engine<L> {
                 addr: var.location.address(frame.cfa),
                 ty: var.type_id,
             };
-            locals.push((
-                var.name.clone(),
-                self.render(&frame, &place, RenderMode::Full)?,
-            ));
+            locals.push((var.name.clone(), self.render(&frame, &place)?));
         }
         Ok(vec![Event::Locals(locals)])
     }
@@ -360,14 +357,4 @@ fn read_c(mem: &mut dyn Memory, addr: Addr, ty: CType) -> Result<i64> {
         4 => i64::from(mem.read_i32(addr)?),
         _ => mem.read_u64(addr)? as i64,
     })
-}
-
-/// How `print` / `watch` render an expression's value: a field access
-/// shows a reference without its fields (spec: "a reference held in a
-/// field"), anything else in full.
-pub(super) fn render_mode(expr: &Expr) -> RenderMode {
-    match expr {
-        Expr::Field { .. } => RenderMode::Field,
-        _ => RenderMode::Full,
-    }
 }
