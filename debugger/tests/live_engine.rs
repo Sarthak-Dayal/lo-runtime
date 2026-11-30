@@ -142,3 +142,33 @@ Debuggee exited with code 7
 ";
     assert_eq!(batch("print", script), golden);
 }
+
+#[test]
+fn set_var_and_x_change_the_running_program() {
+    // main returns base.id() = the count of the object child and base share,
+    // so the exit code shows the field write reached the real process.
+    let script = "\
+break metadata.lo:30
+run
+set var child.count = 42
+set var leaf.value = 99
+x/1dw ((char*)leaf + 16)
+set var *(int*)((char*)leaf + 16) = 5
+print leaf.value
+set var ready = 1
+print ready
+set var $rax = 42
+print $rax
+continue
+";
+    let golden = "\
+Breakpoint 1 at metadata.lo:30 (main)
+Hit breakpoint 1: metadata.lo:30
+((char*)leaf + 16) = 99
+leaf.value = 5
+ready = true
+$rax = 42
+Debuggee exited with code 42
+";
+    assert_eq!(batch("setvar", script), golden);
+}

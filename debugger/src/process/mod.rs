@@ -117,25 +117,36 @@ impl Regs {
 
     /// Register by script name (`$rax` → `"rax"`).
     pub fn by_name(&self, name: &str) -> Option<u64> {
+        let mut copy = *self;
+        copy.name_slot(name).map(|v| *v)
+    }
+
+    /// Set a register by script name (`set var $rax = 42`).
+    pub fn set_by_name(&mut self, name: &str, value: u64) -> Option<()> {
+        *self.name_slot(name)? = value;
+        Some(())
+    }
+
+    fn name_slot(&mut self, name: &str) -> Option<&mut u64> {
         Some(match name {
-            "rax" => self.rax,
-            "rbx" => self.rbx,
-            "rcx" => self.rcx,
-            "rdx" => self.rdx,
-            "rsi" => self.rsi,
-            "rdi" => self.rdi,
-            "rbp" => self.rbp,
-            "rsp" => self.rsp,
-            "r8" => self.r8,
-            "r9" => self.r9,
-            "r10" => self.r10,
-            "r11" => self.r11,
-            "r12" => self.r12,
-            "r13" => self.r13,
-            "r14" => self.r14,
-            "r15" => self.r15,
-            "rip" | "pc" => self.rip,
-            "eflags" => self.eflags,
+            "rax" => &mut self.rax,
+            "rbx" => &mut self.rbx,
+            "rcx" => &mut self.rcx,
+            "rdx" => &mut self.rdx,
+            "rsi" => &mut self.rsi,
+            "rdi" => &mut self.rdi,
+            "rbp" => &mut self.rbp,
+            "rsp" => &mut self.rsp,
+            "r8" => &mut self.r8,
+            "r9" => &mut self.r9,
+            "r10" => &mut self.r10,
+            "r11" => &mut self.r11,
+            "r12" => &mut self.r12,
+            "r13" => &mut self.r13,
+            "r14" => &mut self.r14,
+            "r15" => &mut self.r15,
+            "rip" | "pc" => &mut self.rip,
+            "eflags" => &mut self.eflags,
             _ => return None,
         })
     }

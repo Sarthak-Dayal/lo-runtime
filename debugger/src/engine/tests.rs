@@ -361,3 +361,100 @@ fn print_before_run_is_an_error() {
     let mut e = idle();
     assert!(print(&mut e, "ready").is_err());
 }
+
+// ---------------------------------------------------------------------------
+// x/1dw and set var
+// ---------------------------------------------------------------------------
+
+fn source(text: &str) -> crate::script::SourceExpr {
+    crate::script::SourceExpr {
+        text: text.into(),
+        expr: crate::script::parse_expr(text).unwrap(),
+    }
+}
+
+fn set_var(e: &mut Engine<MockLauncher>, lvalue: &str, value: &str) -> Result<(), String> {
+    let command = Command::SetVar {
+        lvalue: source(lvalue),
+        value: source(value),
+    };
+    match e.execute(&command) {
+        Ok(events) => {
+            assert!(events.is_empty(), "set var prints nothing");
+            Ok(())
+        }
+        Err(err) => Err(err.to_string()),
+    }
+}
+
+fn examine(e: &mut Engine<MockLauncher>, text: &str) -> String {
+    match e
+        .execute(&Command::Examine(source(text)))
+        .unwrap()
+        .remove(0)
+    {
+        Event::Value { expr, value } => {
+            assert_eq!(expr, text);
+            value
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn set_var_writes_the_declared_width_only() {
+    let mut e = stopped_in_main();
+    let ready = home_of(&e, "ready");
+    // Fill the 8-byte slot so a too-wide write would show.
+    mock_of(&mut e).write(ready, &[0xaa; 8]).unwrap();
+    set_var(&mut e, "ready", "1").unwrap();
+    let mut slot = [0; 8];
+    mock_of(&mut e).read(ready, &mut slot).unwrap();
+    assert_eq!(
+        slot,
+        [1, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa],
+        "bool is 1 byte"
+    );
+    assert_eq!(print(&mut e, "ready").as_deref(), Ok("true"));
+
+    set_var(&mut e, "ready", "false").unwrap();
+    assert_eq!(print(&mut e, "ready").as_deref(), Ok("false"));
+}
+
+#[test]
+fn set_var_on_fields_c_lvalues_and_registers() {
+    let mut e = stopped_in_main();
+    let obj = RBP - 0x200;
+    let slot = home_of(&e, "leaf");
+    mock_of(&mut e).write(slot, &obj.to_le_bytes()).unwrap();
+    mock_of(&mut e).write(obj + 16, &[0xaa; 8]).unwrap();
+
+    // leaf.value is an int field at offset 16: 4 bytes, sign included.
+    set_var(&mut e, "leaf.value", "-2").unwrap();
+    assert_eq!(examine(&mut e, "((char*)leaf + 16)"), "-2");
+    let mut field = [0; 8];
+    mock_of(&mut e).read(obj + 16, &mut field).unwrap();
+    assert_eq!(field[4..], [0xaa; 4], "int is 4 bytes");
+
+    set_var(&mut e, "*(int*)((char*)leaf + 16)", "77").unwrap();
+    assert_eq!(print(&mut e, "leaf.value").as_deref(), Ok("77"));
+
+    // The right-hand side may be another variable.
+    set_var(&mut e, "leaf.value", "leaf.value - 7").unwrap();
+    assert_eq!(print(&mut e, "leaf.value").as_deref(), Ok("70"));
+
+    set_var(&mut e, "$rax", "42").unwrap();
+    assert_eq!(mock_of(&mut e).regs.rax, 42);
+    assert_eq!(print(&mut e, "$rax").as_deref(), Ok("42"));
+}
+
+#[test]
+fn set_var_rejects_rvalues_and_bad_registers() {
+    let mut e = stopped_in_main();
+    assert!(set_var(&mut e, "(char*)child + 1", "3")
+        .unwrap_err()
+        .contains("not an lvalue"));
+    assert!(set_var(&mut e, "$nope", "3")
+        .unwrap_err()
+        .contains("Invalid register"));
+}

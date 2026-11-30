@@ -271,16 +271,59 @@ impl<L: Launcher> Engine<L> {
         }])
     }
 
+    /// `x/1dw E`: one signed decimal 4-byte word at the address E's *value*
+    /// names, as gdb's `x` does: `x/1dw ((char*)c + 16)` reads the field at
+    /// offset 16 of `c`'s object. Printed as `E = V`.
     pub(super) fn examine(&mut self, expr: &SourceExpr) -> Result<Vec<Event>> {
-        todo!("P4.10b: x/1dw: 4-byte signed word at the address")
+        let frame = self.frame0()?;
+        let place = self.eval_in(&frame, &expr.expr)?;
+        let addr = self.scalar(&frame, &place)? as Addr;
+        let word = running(&mut self.proc)?.read_i32(addr)?;
+        Ok(vec![Event::Value {
+            expr: expr.text.clone(),
+            value: word.to_string(),
+        }])
     }
 
+    /// `set var L = V`: write V into L at L's width (int 4, bool 1,
+    /// reference 8, from the DWARF types, D10; C lvalues by their C type), or
+    /// into a register. Prints nothing.
     pub(super) fn set_var(
         &mut self,
         lvalue: &SourceExpr,
         value: &SourceExpr,
     ) -> Result<Vec<Event>> {
-        todo!("P4.10b: write value_size() bytes; no event")
+        let frame = self.frame0()?;
+        let target = self.eval_in(&frame, &lvalue.expr)?;
+        let rhs = self.eval_in(&frame, &value.expr)?;
+        let v = self.scalar(&frame, &rhs)?;
+        let (addr, width) = match target {
+            Place::Typed { addr, ty } => {
+                let ty = self
+                    .debug
+                    .program
+                    .types
+                    .get(ty)
+                    .ok_or_else(|| Error::Eval(format!("unknown type {ty}")))?;
+                (addr, ty.value_size())
+            }
+            Place::Raw { addr, ty } => (addr, c_size(ty)),
+            Place::Register(name) => {
+                let mut regs = frame.regs;
+                regs.set_by_name(&name, v as u64)
+                    .ok_or_else(|| Error::Eval(format!("Invalid register `{name}'")))?;
+                running(&mut self.proc)?.set_regs(&regs)?;
+                return Ok(vec![]);
+            }
+            Place::Value(_) | Place::Pointer { .. } => {
+                return Err(Error::Eval(
+                    "Left operand of assignment is not an lvalue.".into(),
+                ))
+            }
+        };
+        let bytes = v.to_le_bytes();
+        running(&mut self.proc)?.write(addr, &bytes[..width as usize])?;
+        Ok(vec![])
     }
 
     /// `info locals`: the current subprogram's locals (not its parameters,
