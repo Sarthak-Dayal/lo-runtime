@@ -12,9 +12,14 @@ pub mod step;
 pub mod unwind;
 pub mod watch;
 
+#[cfg(test)]
+mod tests;
+
+use std::collections::BTreeMap;
+
 use crate::dwarf::DebugData;
 use crate::error::{Error, Result};
-use crate::model::Symbol;
+use crate::model::{Addr, Symbol};
 use crate::process::Launcher;
 use crate::script::Command;
 use crate::transcript::Event;
@@ -29,6 +34,27 @@ pub struct Engine<L: Launcher> {
     symbols: Vec<Symbol>,
     /// Breakpoints and watchpoints, one numbering from 1.
     points: PointTable,
+    /// Addresses that currently hold `0xCC`, with the byte each replaced.
+    /// Kept per address, not per breakpoint, so two breakpoints on one
+    /// address never save each other's `0xCC` as the "original" byte.
+    planted: BTreeMap<Addr, u8>,
+}
+
+/// Where a pc is in the source, as transcripts print it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SourcePos {
+    /// Base name of the source file.
+    pub file: String,
+    pub line: u32,
+    /// The containing subprogram's `DW_AT_name`.
+    pub function: String,
+}
+
+/// The running debuggee, borrowed apart from the rest of the engine so
+/// callers can use other fields at the same time.
+fn running<P>(proc: &mut Option<P>) -> Result<&mut P> {
+    proc.as_mut()
+        .ok_or_else(|| Error::Process("The program is not being run.".into()))
 }
 
 impl<L: Launcher> Engine<L> {
@@ -39,6 +65,7 @@ impl<L: Launcher> Engine<L> {
             debug,
             symbols,
             points: PointTable::default(),
+            planted: BTreeMap::new(),
         }
     }
 
@@ -61,13 +88,40 @@ impl<L: Launcher> Engine<L> {
     }
 
     fn proc(&mut self) -> Result<&mut L::Proc> {
-        self.proc
-            .as_mut()
-            .ok_or_else(|| Error::Process("the program is not being run".into()))
+        running(&mut self.proc)
     }
 
-    /// Launch, plant every enabled breakpoint, continue to the first stop.
+    /// Launch (killing any earlier run), plant every breakpoint, and
+    /// continue to the first stop.
     fn run(&mut self) -> Result<Vec<Event>> {
-        todo!("P4.9: launch, plant, continue")
+        self.forget_process();
+        self.proc = Some(self.launcher.launch()?);
+        self.sync_breakpoints()?;
+        self.resume_until_stop()
+    }
+
+    /// Drop the debuggee (a live one is killed) and everything planted in it.
+    fn forget_process(&mut self) {
+        self.proc = None;
+        self.planted.clear();
+    }
+
+    /// The source position of `pc`: the containing subprogram, and the line
+    /// of the greatest row at or below `pc` inside that subprogram's range
+    /// (the range bound stops a pc borrowing a neighbouring function's line,
+    /// D6). `None` for code with no line rows (runtime, generated code).
+    pub(crate) fn source_pos(&self, pc: Addr) -> Option<SourcePos> {
+        let sub = self.debug.program.subprogram_containing(pc)?;
+        let lines = &self.debug.lines;
+        let row = lines
+            .rows
+            .iter()
+            .filter(|r| !r.end_sequence && r.address >= sub.low_pc && r.address <= pc)
+            .max_by_key(|r| r.address)?;
+        Some(SourcePos {
+            file: lines.file_base_name(row).to_string(),
+            line: row.line,
+            function: sub.name.clone(),
+        })
     }
 }
