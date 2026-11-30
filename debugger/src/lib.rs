@@ -27,6 +27,15 @@ use engine::Engine;
 use error::Result;
 use process::Launcher;
 
+/// Read `binary`'s symbols and debug info and build an engine that will
+/// launch it with `launcher`.
+pub fn load_engine<L: Launcher>(launcher: L, binary: &Path) -> Result<Engine<L>> {
+    let elf = elf::ElfFile::open(binary)?;
+    let debug = dwarf::load(&elf)?;
+    let symbols = elf.symbols()?;
+    Ok(Engine::new(launcher, debug, symbols))
+}
+
 /// Batch mode: run every command of `script` against `binary`, writing each
 /// command's transcript lines to `out` as soon as it finishes, so a failing
 /// command never loses the output before it.
@@ -36,11 +45,8 @@ pub fn run_batch_to<L: Launcher>(
     script: &str,
     out: &mut dyn std::io::Write,
 ) -> Result<()> {
-    let elf = elf::ElfFile::open(binary)?;
-    let debug = dwarf::load(&elf)?;
-    let symbols = elf.symbols()?;
     let commands = script::parse_script(script)?;
-    let mut engine = Engine::new(launcher, debug, symbols);
+    let mut engine = load_engine(launcher, binary)?;
     for command in &commands {
         // TODO(P4.12c): a failing command stops the batch, as it stops a gdb
         // command file; graded scripts are well-formed.

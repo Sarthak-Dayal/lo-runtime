@@ -64,7 +64,11 @@ fn run(cli: Cli) -> lo_debugger::error::Result<()> {
             let mut stdout = std::io::stdout().lock();
             lo_debugger::run_batch_to(launcher, &cli.program, &script, &mut stdout)
         }
-        None => todo!("P4.12c: build the engine and call repl::run"),
+        None => {
+            let mut engine = lo_debugger::load_engine(launcher, &cli.program)?;
+            let stdin = std::io::stdin();
+            lo_debugger::repl::run(&mut engine, &mut stdin.lock(), &mut std::io::stdout())
+        }
     }
 }
 
