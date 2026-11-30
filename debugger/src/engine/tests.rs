@@ -7,7 +7,7 @@ use crate::dwarf;
 use crate::elf::ElfFile;
 use crate::model::Addr;
 use crate::process::mock::{MockLauncher, MockProcess, MockStop, Resume};
-use crate::process::{Memory, Regs, StopReason};
+use crate::process::{Memory, Process, Regs, StopReason};
 use crate::script::{BreakSpec, Command};
 use crate::transcript::Event;
 
@@ -237,4 +237,127 @@ fn two_breakpoints_on_one_address_share_one_saved_byte() {
 fn an_int3_the_debugger_did_not_plant_is_an_error() {
     let mut e = engine(code_mock(vec![stop(StopReason::SoftwareBreak, 0x406500)]));
     assert!(e.execute(&Command::Run).is_err());
+}
+
+// ---------------------------------------------------------------------------
+// print / info locals over a mock frame stopped at line 30 of Main.main
+// ---------------------------------------------------------------------------
+
+const RBP: Addr = 0x7fff_0000_1000;
+
+/// Stopped at line 30 (inside `main`, after its prologue: CFA = rbp + 16)
+/// with every local zeroed: references null, `ready` false.
+fn stopped_in_main() -> Engine<MockLauncher> {
+    let mut mock = code_mock(vec![stop(StopReason::SoftwareBreak, 0x4066db + 1)]);
+    mock.map(RBP - 0x400, vec![0; 0x800]);
+    mock.stops[0].regs.rbp = RBP;
+    mock.stops[0].regs.rax = (-5i64) as u64;
+    let mut e = engine(mock);
+    set(&mut e, line(30)).unwrap();
+    e.execute(&Command::Run).unwrap();
+    e
+}
+
+fn print(e: &mut Engine<MockLauncher>, text: &str) -> Result<String, String> {
+    let expr = crate::script::parse_expr(text).unwrap();
+    let source = crate::script::SourceExpr {
+        text: text.into(),
+        expr,
+    };
+    match e.execute(&Command::Print(source)) {
+        Ok(mut events) => match events.remove(0) {
+            Event::Value { expr, value } => {
+                assert_eq!(expr, text, "EXPR is echoed as written");
+                Ok(value)
+            }
+            other => panic!("{other:?}"),
+        },
+        Err(err) => Err(err.to_string()),
+    }
+}
+
+/// Home-slot address of `main`'s local `name`, from the fixture's DWARF.
+fn home_of(e: &Engine<MockLauncher>, name: &str) -> Addr {
+    let main = e.debug.program.subprograms_named("main").next().unwrap();
+    let var = main.locals.iter().find(|v| v.name == name).unwrap();
+    var.location.address(RBP + 16)
+}
+
+#[test]
+fn info_locals_lists_locals_in_declaration_order() {
+    let mut e = stopped_in_main();
+    let events = e.execute(&Command::InfoLocals).unwrap();
+    let names = |events: &[Event]| match &events[0] {
+        Event::Locals(l) => l
+            .iter()
+            .map(|(n, v)| format!("{n}={v}"))
+            .collect::<Vec<_>>(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        names(&events),
+        [
+            "child=null",
+            "base=null",
+            "leaf=null",
+            "ready=false",
+            "text=null"
+        ]
+    );
+}
+
+#[test]
+fn print_reads_home_slots_registers_and_literals() {
+    let mut e = stopped_in_main();
+    let ready = home_of(&e, "ready");
+    mock_of(&mut e).write(ready, &[1]).unwrap();
+    assert_eq!(print(&mut e, "ready").as_deref(), Ok("true"));
+    assert_eq!(print(&mut e, "child").as_deref(), Ok("null"));
+    assert_eq!(print(&mut e, "$rax").as_deref(), Ok("-5"));
+    assert_eq!(print(&mut e, "42").as_deref(), Ok("42"));
+}
+
+#[test]
+fn address_forms_scale_by_the_pointee_size() {
+    let mut e = stopped_in_main();
+    let slot = home_of(&e, "child");
+    // A fake object whose 16-byte field holds 35, and child pointing at it.
+    let obj = RBP - 0x200;
+    mock_of(&mut e)
+        .write(obj + 16, &35i32.to_le_bytes())
+        .unwrap();
+    mock_of(&mut e).write(slot, &obj.to_le_bytes()).unwrap();
+    assert_eq!(
+        print(&mut e, "*(int*)((char*)child + 16)").as_deref(),
+        Ok("35")
+    );
+    assert_eq!(print(&mut e, "*((int*)child + 4)").as_deref(), Ok("35"));
+}
+
+#[test]
+fn bad_names_fields_and_null_receivers_are_errors() {
+    let mut e = stopped_in_main();
+    assert!(print(&mut e, "nope")
+        .unwrap_err()
+        .contains("No symbol \"nope\""));
+    assert!(print(&mut e, "$nope")
+        .unwrap_err()
+        .contains("Invalid register"));
+    // child is a null Child: its fields cannot be read.
+    assert!(print(&mut e, "child.label")
+        .unwrap_err()
+        .contains("address 0x0"));
+    // base is declared Base: `next` is only on Child (static type, as gdb).
+    assert!(print(&mut e, "base.next")
+        .unwrap_err()
+        .contains("no member named next"));
+    assert!(print(&mut e, "ready.x")
+        .unwrap_err()
+        .contains("not an object"));
+}
+
+#[test]
+fn print_before_run_is_an_error() {
+    let mut e = idle();
+    assert!(print(&mut e, "ready").is_err());
 }

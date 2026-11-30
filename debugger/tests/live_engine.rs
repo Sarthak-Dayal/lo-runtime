@@ -81,3 +81,64 @@ Debuggee exited with code 7
 ";
     assert_eq!(batch("delete", script), golden);
 }
+
+#[test]
+fn print_and_info_locals_in_a_method_and_in_main() {
+    // In Child.same: `d` is the 8th argument (with `this`), so stack-passed;
+    // `other` is declared Base but prints its dynamic class, inherited
+    // `count` first. At line 30 `ready = true` has not run yet.
+    let script = "\
+break metadata.lo:30
+break Child.same
+run
+info locals
+print this.label
+print other
+print flag
+print text
+print a
+print d
+print this.next
+continue
+info locals
+print child.label
+print base
+print leaf.value
+print *(int*)((char*)leaf + 16)
+print child.count
+continue
+";
+    let golden = "\
+Breakpoint 1 at metadata.lo:30 (main)
+Breakpoint 2 at metadata.lo:13 (same)
+Hit breakpoint 2: metadata.lo:13
+unused0 = 0
+unused1 = 0
+unused2 = 0
+unused3 = 0
+unused4 = 0
+unused5 = 0
+unused6 = 0
+unused7 = 0
+this.label = \"debug\"
+other = Child@<heap> (count = 7, enabled = true, label = \"debug\", next = null)
+flag = true
+text = \"\"
+a = 1
+d = 4
+this.next = null
+Hit breakpoint 1: metadata.lo:30
+child = Child@<heap> (count = 7, enabled = true, label = \"debug\", next = null)
+base = Child@<heap> (count = 7, enabled = true, label = \"debug\", next = null)
+leaf = Leaf@<heap> (value = 35)
+ready = false
+text = \"\"
+child.label = \"debug\"
+base = Child@<heap> (count = 7, enabled = true, label = \"debug\", next = null)
+leaf.value = 35
+*(int*)((char*)leaf + 16) = 35
+child.count = 7
+Debuggee exited with code 7
+";
+    assert_eq!(batch("print", script), golden);
+}

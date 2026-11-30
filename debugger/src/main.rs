@@ -61,11 +61,8 @@ fn run(cli: Cli) -> lo_debugger::error::Result<()> {
     match cli.batch {
         Some(script) => {
             let script = std::fs::read_to_string(script)?;
-            print!(
-                "{}",
-                lo_debugger::run_batch(launcher, &cli.program, &script)?
-            );
-            Ok(())
+            let mut stdout = std::io::stdout().lock();
+            lo_debugger::run_batch_to(launcher, &cli.program, &script, &mut stdout)
         }
         None => todo!("P4.12c: build the engine and call repl::run"),
     }
