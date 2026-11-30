@@ -214,3 +214,143 @@ Debuggee exited with code 7
 ";
     assert_eq!(batch("backtrace", script), golden);
 }
+
+#[test]
+fn step_next_and_stepi_follow_calls_and_returns() {
+    // next over a call; step into Child.same (stops on its first statement);
+    // next over out.print_string; next out of `return` lands mid-line 28 in
+    // main and runs on to line 29; next over `new Leaf(35)` (an implicit
+    // constructor with no lines); stepi stays on line 31; step into
+    // Child.text and back out to line 32.
+    let script = "\
+break metadata.lo:27
+run
+next
+step
+backtrace
+next
+next
+next
+step
+stepi
+step
+step
+continue
+";
+    let golden = "\
+Breakpoint 1 at metadata.lo:27 (main)
+Hit breakpoint 1: metadata.lo:27
+Stopped: metadata.lo:28
+Stopped: metadata.lo:13
+#0   same (other=<heap>, flag=true, text=<heap>, a=1, b=2, c=3, d=4) at metadata.lo:13
+#1   main () at metadata.lo:28
+Stopped: metadata.lo:14
+Stopped: metadata.lo:29
+Stopped: metadata.lo:30
+Stopped: metadata.lo:31
+Stopped: metadata.lo:31
+Stopped: metadata.lo:17
+Stopped: metadata.lo:32
+Debuggee exited with code 7
+";
+    assert_eq!(batch("step", script), golden);
+}
+
+#[test]
+fn a_step_that_reaches_a_breakpoint_reports_the_hit() {
+    let script = "\
+break metadata.lo:27
+break metadata.lo:28
+run
+next
+continue
+";
+    let golden = "\
+Breakpoint 1 at metadata.lo:27 (main)
+Breakpoint 2 at metadata.lo:28 (main)
+Hit breakpoint 1: metadata.lo:27
+Hit breakpoint 2: metadata.lo:28
+Debuggee exited with code 7
+";
+    assert_eq!(batch("step-bp", script), golden);
+}
+
+#[test]
+fn watchpoints_report_changes_at_the_write_site() {
+    // count is inherited and written in Base() (line 4, reached by super());
+    // label is a reference field, so its write happens inside the runtime's
+    // write barrier and is reported at the calling line. `ready` is written
+    // by the very instruction the line-30 breakpoint sits on.
+    let script = "\
+break Child.Child
+run
+watch this.count
+watch this.enabled
+continue
+continue
+delete 2
+delete 3
+watch this.label
+continue
+delete 4
+break metadata.lo:30
+continue
+watch ready
+continue
+delete 6
+continue
+";
+    let golden = "\
+Breakpoint 1 at metadata.lo:9 (Child)
+Hit breakpoint 1: metadata.lo:9
+Hardware watchpoint 2: this.count
+Hardware watchpoint 3: this.enabled
+Hit watchpoint 2: this.count at metadata.lo:4
+Old value = 0
+New value = 7
+Hit watchpoint 3: this.enabled at metadata.lo:9
+Old value = false
+New value = true
+Hardware watchpoint 4: this.label
+Hit watchpoint 4: this.label at metadata.lo:9
+Old value = \"\"
+New value = \"debug\"
+Breakpoint 5 at metadata.lo:30 (main)
+Hit breakpoint 5: metadata.lo:30
+Hardware watchpoint 6: ready
+Hit watchpoint 6: ready at metadata.lo:30
+Old value = false
+New value = true
+Debuggee exited with code 7
+";
+    assert_eq!(batch("watch", script), golden);
+}
+
+#[test]
+fn the_interactive_prompt_reports_errors_and_goes_on() {
+    let program = fixture_copy("repl");
+    let launcher = LiveLauncher(LaunchOptions {
+        program: program.clone(),
+        args: vec![],
+        output: None,
+        stdin: None,
+    });
+    let mut engine = lo_debugger::load_engine(launcher, &program).unwrap();
+    let mut input =
+        std::io::Cursor::new("break metadata.lo:30\nrun\n\nprint nope\nprint ready\ncontinue\n");
+    let mut out = Vec::new();
+    lo_debugger::repl::run(&mut engine, &mut input, &mut out).unwrap();
+    let _ = std::fs::remove_file(program);
+    let p = lo_debugger::repl::PROMPT;
+    assert_eq!(
+        String::from_utf8(out).unwrap(),
+        format!(
+            "{p}Breakpoint 1 at metadata.lo:30 (main)\n\
+             {p}Hit breakpoint 1: metadata.lo:30\n\
+             {p}{p}eval: No symbol \"nope\" in current context.\n\
+             {p}ready = false\n\
+             {p}Debuggee exited with code 7\n\
+             {p}\n"
+        )
+    );
+}

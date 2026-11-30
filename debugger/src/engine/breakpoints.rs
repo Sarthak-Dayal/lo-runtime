@@ -22,13 +22,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::{running, Engine};
 use crate::error::{Error, Result};
 use crate::model::{Addr, LineRow, Subprogram, SymbolKind};
-use crate::process::{Launcher, Memory, Process};
-use crate::script::{BreakSpec, SourceExpr};
+use crate::process::{Launcher, Memory, Process, StopReason};
+use crate::script::BreakSpec;
 use crate::transcript::Event;
 
 pub(super) const INT3: u8 = 0xcc;
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum Point {
     /// Sorted, non-empty, deduplicated.
     Breakpoint {
@@ -101,22 +101,22 @@ impl<L: Launcher> Engine<L> {
                 self.sync_breakpoints()?;
                 Ok(vec![])
             }
-            // TODO(P4.11): release the watchpoint's debug-register slots.
-            Some(Point::Watchpoint(_)) => Ok(vec![]),
+            Some(Point::Watchpoint(watch)) => {
+                self.disarm(&watch)?;
+                Ok(vec![])
+            }
         }
     }
 
-    pub(super) fn set_watchpoint(&mut self, expr: &SourceExpr) -> Result<Vec<Event>> {
-        todo!("P4.11: see watch.rs")
-    }
-
-    /// Make the debuggee's planted `0xCC`s match the breakpoint table. A
-    /// no-op before `run`; `run` calls it after launching.
+    /// Make the debuggee's planted `0xCC`s match the breakpoint table plus
+    /// the engine's temporary breakpoints. A no-op before `run`; `run` calls
+    /// it after launching.
     pub(super) fn sync_breakpoints(&mut self) -> Result<()> {
         let Some(proc) = self.proc.as_mut() else {
             return Ok(());
         };
-        let wanted = self.points.breakpoint_addrs();
+        let mut wanted = self.points.breakpoint_addrs();
+        wanted.extend(self.temp_breaks.iter().copied());
         let stale: Vec<(Addr, u8)> = self
             .planted
             .iter()
@@ -136,30 +136,31 @@ impl<L: Launcher> Engine<L> {
         Ok(())
     }
 
-    /// If a planted breakpoint sits at the pc, execute the real instruction
-    /// under it: restore the byte, single-step, replant (Brand ch. 7). Returns
-    /// the step's stop when it was something other than a plain step (an
-    /// exit, or a watchpoint the instruction triggered); `None` otherwise.
-    pub(super) fn step_over_breakpoint(&mut self) -> Result<Option<crate::process::StopReason>> {
-        use crate::process::StopReason;
+    /// Execute exactly one instruction. If a planted `0xCC` sits at the pc,
+    /// the real instruction under it runs instead: restore the byte,
+    /// single-step, replant (Brand ch. 7).
+    pub(super) fn raw_step(&mut self) -> Result<StopReason> {
         let proc = running(&mut self.proc)?;
         let pc = proc.regs()?.rip;
-        let Some(&original) = self.planted.get(&pc) else {
-            return Ok(None);
-        };
-        proc.write(pc, &[original])?;
+        let original = self.planted.get(&pc).copied();
+        if let Some(byte) = original {
+            proc.write(pc, &[byte])?;
+        }
         proc.single_step()?;
         let stop = proc.wait()?;
-        match stop {
-            StopReason::Exited(_) | StopReason::Signaled(_) => return Ok(Some(stop)),
-            _ => proc.write(pc, &[INT3])?,
+        let gone = matches!(stop, StopReason::Exited(_) | StopReason::Signaled(_));
+        if original.is_some() && !gone {
+            proc.write(pc, &[INT3])?;
         }
-        match stop {
-            // A signal raised by the stepped instruction is delivered by the
-            // next resume, so treat it like a completed step.
-            StopReason::SingleStep | StopReason::Signal(_) => Ok(None),
-            other => Ok(Some(other)),
+        // A single-stepped instruction that also writes a watched location
+        // should report both in dr6; QEMU's TCG reports only the step. Check
+        // the watched values in software so the write is never missed.
+        if stop == StopReason::SingleStep && self.any_watch_changed()? {
+            return Ok(StopReason::HardwareBreak {
+                dr6: self.watch_slot_mask(),
+            });
         }
+        Ok(stop)
     }
 
     fn resolve(&self, spec: &BreakSpec) -> Result<Vec<Addr>> {
@@ -210,7 +211,7 @@ impl<L: Launcher> Engine<L> {
 
     /// The first address after `sub`'s prologue: its `prologue_end` row
     /// (§9.3), else its second row, else `low_pc`.
-    fn after_prologue(&self, sub: &Subprogram) -> Addr {
+    pub(super) fn after_prologue(&self, sub: &Subprogram) -> Addr {
         let mut rows = self.rows_in(sub);
         if let Some(row) = rows.clone().find(|r| r.prologue_end) {
             return row.address;

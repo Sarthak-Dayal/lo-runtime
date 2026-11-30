@@ -15,7 +15,7 @@ pub mod watch;
 #[cfg(test)]
 mod tests;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::dwarf::DebugData;
 use crate::error::{Error, Result};
@@ -38,6 +38,9 @@ pub struct Engine<L: Launcher> {
     /// Kept per address, not per breakpoint, so two breakpoints on one
     /// address never save each other's `0xCC` as the "original" byte.
     planted: BTreeMap<Addr, u8>,
+    /// Engine-internal breakpoints (a return address for `next`, a callee's
+    /// first statement for `step`), planted alongside the user's.
+    temp_breaks: BTreeSet<Addr>,
 }
 
 /// Where a pc is in the source, as transcripts print it.
@@ -66,6 +69,7 @@ impl<L: Launcher> Engine<L> {
             symbols,
             points: PointTable::default(),
             planted: BTreeMap::new(),
+            temp_breaks: BTreeSet::new(),
         }
     }
 
@@ -104,6 +108,7 @@ impl<L: Launcher> Engine<L> {
     fn forget_process(&mut self) {
         self.proc = None;
         self.planted.clear();
+        self.temp_breaks.clear();
     }
 
     /// The source position of `pc`: the containing subprogram, and the line

@@ -35,6 +35,10 @@ pub enum RenderMode {
     Full,
     /// Backtrace ARGS.
     Arg,
+    /// A value read out of a field (`print a.f`, `watch a.f`): a reference
+    /// prints `Class@<heap>` without its fields, per the spec's "a
+    /// reference held in a field" rule.
+    Field,
 }
 
 #[derive(Clone, Copy)]
@@ -56,6 +60,7 @@ pub fn render_at(
     let context = match mode {
         RenderMode::Full => ValueContext::Inspection,
         RenderMode::Arg => ValueContext::Argument,
+        RenderMode::Field => ValueContext::ObjectField,
     };
     render_value(mem, program, ty, addr, context)
 }
