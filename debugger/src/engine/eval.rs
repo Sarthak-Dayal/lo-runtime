@@ -18,7 +18,7 @@
 
 use super::{running, Engine};
 use crate::error::{Error, Result};
-use crate::model::{Addr, CfaRule, Location, Subprogram, Type, TypeId, Variable};
+use crate::model::{Addr, Location, Subprogram, Type, TypeId, Variable};
 use crate::process::{Launcher, Memory, Process, Regs};
 use crate::script::{CBase, CType, Expr, SourceExpr};
 use crate::transcript::Event;
@@ -77,20 +77,10 @@ impl<L: Launcher> Engine<L> {
             .subprogram_containing(pc)
             .ok_or_else(|| Error::Eval(format!("no LO function contains pc {pc:#x}")))?
             .clone();
-        let row = self
-            .debug
-            .cfi
-            .unwind_row(pc)?
+        let cfa = self
+            .cfa_at(pc, &regs)?
             .ok_or_else(|| Error::Eval(format!("no call-frame information for pc {pc:#x}")))?;
-        let CfaRule::RegOffset { reg, offset } = row.cfa;
-        let base = regs
-            .dwarf(reg)
-            .ok_or_else(|| Error::Unsupported(format!("CFA based on DWARF register {reg}")))?;
-        Ok(Frame0 {
-            regs,
-            cfa: base.wrapping_add_signed(offset),
-            sub,
-        })
+        Ok(Frame0 { regs, cfa, sub })
     }
 
     fn lookup<'a>(&'a self, frame: &'a Frame0, name: &str) -> Option<&'a Variable> {

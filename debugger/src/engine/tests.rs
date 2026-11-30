@@ -458,3 +458,69 @@ fn set_var_rejects_rvalues_and_bad_registers() {
         .unwrap_err()
         .contains("Invalid register"));
 }
+
+// ---------------------------------------------------------------------------
+// backtrace over a hand-built recursive stack
+// ---------------------------------------------------------------------------
+
+/// `same` calling itself once, called from `main`. In an LO body the CFI
+/// says CFA = rbp + 16, saved rbp at CFA - 16, return address at CFA - 8.
+#[test]
+fn backtrace_unwinds_recursion_through_cfi() {
+    let (r0, r1, r2) = (RBP - 0x300, RBP - 0x200, RBP - 0x100);
+    let mut mock = code_mock(vec![stop(StopReason::SoftwareBreak, 0x4062ee + 1)]);
+    mock.map(RBP - 0x400, vec![0; 0x800]);
+    mock.stops[0].regs.rbp = r0;
+    let mut e = engine(mock);
+    set(&mut e, line(13)).unwrap(); // in `same`, at 0x4062ee
+    e.execute(&Command::Run).unwrap();
+
+    let write = |e: &mut Engine<MockLauncher>, at: Addr, v: u64| {
+        mock_of(e).write(at, &v.to_le_bytes()).unwrap();
+    };
+    // frame 0 (same) -> frame 1 (same): returns mid-line 13.
+    write(&mut e, r0, r1);
+    write(&mut e, r0 + 8, 0x406321);
+    // frame 1 (same) -> frame 2 (main): returns into line 28's call.
+    write(&mut e, r1, r2);
+    write(&mut e, r1 + 8, 0x40653a);
+    // frame 2 (main): no caller.
+    write(&mut e, r2, 0);
+    write(&mut e, r2 + 8, 0);
+
+    // Give each `same` frame its own `a`.
+    let same = e.debug.program.subprograms_named("same").next().unwrap();
+    let a = same.params.iter().find(|p| p.name == "a").unwrap().location;
+    let (a0, a1) = (a.address(r0 + 16), a.address(r1 + 16));
+    mock_of(&mut e).write(a0, &10i32.to_le_bytes()).unwrap();
+    mock_of(&mut e).write(a1, &11i32.to_le_bytes()).unwrap();
+
+    let events = e.execute(&Command::Backtrace).unwrap();
+    let text = crate::transcript::render_all(&events);
+    assert_eq!(
+        text,
+        "\
+#0   same (other=null, flag=false, text=null, a=10, b=0, c=0, d=0) at metadata.lo:13
+#1   same (other=null, flag=false, text=null, a=11, b=0, c=0, d=0) at metadata.lo:13
+#2   main () at metadata.lo:28
+"
+    );
+}
+
+#[test]
+fn backtrace_stops_on_a_stack_that_does_not_grow() {
+    let r0 = RBP - 0x300;
+    let mut mock = code_mock(vec![stop(StopReason::SoftwareBreak, 0x4062ee + 1)]);
+    mock.map(RBP - 0x400, vec![0; 0x800]);
+    mock.stops[0].regs.rbp = r0;
+    let mut e = engine(mock);
+    set(&mut e, line(13)).unwrap();
+    e.execute(&Command::Run).unwrap();
+    // The saved rbp points back at the same frame: a loop.
+    mock_of(&mut e).write(r0, &r0.to_le_bytes()).unwrap();
+    mock_of(&mut e)
+        .write(r0 + 8, &0x406321u64.to_le_bytes())
+        .unwrap();
+    let frames = e.frames().unwrap();
+    assert_eq!(frames.len(), 1);
+}
