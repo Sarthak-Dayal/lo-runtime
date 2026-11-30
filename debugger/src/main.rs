@@ -12,7 +12,10 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 // Only the Linux build reads these fields; the macOS build refuses to run.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg_attr(
+    not(all(target_os = "linux", target_arch = "x86_64")),
+    allow(dead_code)
+)]
 struct Cli {
     batch: Option<PathBuf>,
     output: Option<PathBuf>,
@@ -46,7 +49,7 @@ fn parse_cli() -> Result<Cli, String> {
     })
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 fn run(cli: Cli) -> lo_debugger::error::Result<()> {
     use lo_debugger::process::live::{LaunchOptions, LiveLauncher};
     let launcher = LiveLauncher(LaunchOptions {
@@ -68,7 +71,7 @@ fn run(cli: Cli) -> lo_debugger::error::Result<()> {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
 fn run(_cli: Cli) -> lo_debugger::error::Result<()> {
     Err(lo_debugger::error::Error::Process(
         "live debugging needs Linux x86-64 (ptrace); use the mock in tests".into(),

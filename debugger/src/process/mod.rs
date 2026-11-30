@@ -7,7 +7,7 @@
 
 pub mod mock;
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 pub mod live;
 
 use crate::error::Result;

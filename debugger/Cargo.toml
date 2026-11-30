@@ -11,5 +11,5 @@ path = "src/main.rs"
 # Parsers (ELF, DWARF 5, .eh_frame) are hand-written on purpose: code review
 # grades their honesty, and LO reference ch. 9 closes the subset. libc is the
 # only dependency, and only the Linux ptrace layer uses it.
-[target.'cfg(target_os = "linux")'.dependencies]
+[target.'cfg(all(target_os = "linux", target_arch = "x86_64"))'.dependencies]
 libc = "0.2"
