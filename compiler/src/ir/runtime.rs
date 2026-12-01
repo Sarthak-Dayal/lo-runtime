@@ -34,6 +34,7 @@ const REFLECTION_FUNCTIONS: &[RuntimeFunction] = &[
         &[Ptr, Ref, Ptr, Ptr, Int32],
         Some(Ptr),
     ),
+    RuntimeFunction::new("lo_reflect_method", &[Ptr, Ref, Ref, Ptr, Int32], Some(Ptr)),
 ];
 
 pub struct RuntimeFunction {

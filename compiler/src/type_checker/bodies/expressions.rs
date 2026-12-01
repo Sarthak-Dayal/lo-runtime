@@ -2,10 +2,11 @@
 
 use std::collections::HashSet;
 
+use super::super::typed_ast::TypedReflectInvoke;
 use super::super::{CastDirection, ClassKind, ClassTable, ErrorCode, TypeError, TypedExpr};
 use super::calls::{check_constructor_call, check_method_call};
 use super::{check_type_reference, resolve_name, BodyCtx, Scope};
-use crate::ast::{Binop, Expr, Type, Unop};
+use crate::ast::{Binop, Expr, ReflectInvoke, Type, Unop};
 
 /// Internal comparison currency during checking only — never part of the typed AST.
 #[derive(Debug, Clone, PartialEq)]
@@ -164,6 +165,17 @@ pub(super) fn check_expr(
             }
         }
 
+        Expr::ReflectInvoke(invoke) => {
+            if invoke.target == Type::Void {
+                return Err(TypeError::new(
+                    ErrorCode::EVoidCallInExpression,
+                    invoke.line,
+                    "void invoke used in expression position",
+                ));
+            }
+            TypedExpr::ReflectInvoke(check_reflect_invoke(invoke, scope, ctx, table)?)
+        }
+
         Expr::Call(call) => {
             let typed_call = check_method_call(call, scope, ctx, table)?;
             if typed_call.return_type == Type::Void {
@@ -302,6 +314,58 @@ pub(super) fn check_expr(
                 line: *line,
             }
         }
+    })
+}
+
+/// T-Invoke and T-InvokeStmt, minus the void/non-void split, which the caller
+/// decides from the expression or statement position. The method name, arity
+/// and argument types are left to the runtime (§4, Scoping).
+pub(super) fn check_reflect_invoke(
+    invoke: &ReflectInvoke,
+    scope: &Scope,
+    ctx: &BodyCtx,
+    table: &ClassTable,
+) -> Result<TypedReflectInvoke, TypeError> {
+    let line = invoke.line;
+    check_type_reference(&invoke.target, table, line, "invoke result type")?;
+    let receiver = check_expr(&invoke.receiver, scope, ctx, table)?;
+    // A null receiver type-checks like any class reference and aborts at run time.
+    let user_receiver = match receiver.ty() {
+        None => true,
+        Some(Type::Class(class)) => table
+            .get(&class)
+            .is_some_and(|info| info.kind == ClassKind::User),
+        Some(_) => false,
+    };
+    if !user_receiver {
+        return Err(TypeError::new(
+            ErrorCode::EReflectReceiverType,
+            line,
+            "invoke receiver must be a user class reference",
+        ));
+    }
+    let name = check_expr(&invoke.name, scope, ctx, table)?;
+    if name.ty() != Some(Type::String) {
+        return Err(TypeError::new(
+            ErrorCode::ETypeMismatch,
+            line,
+            "reflective method name must have type String",
+        ));
+    }
+    let actuals = invoke
+        .actuals
+        .iter()
+        .map(|arg| check_expr(arg, scope, ctx, table))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut uses = ctx.reflection.get();
+    uses.invoke = true;
+    ctx.reflection.set(uses);
+    Ok(TypedReflectInvoke {
+        target: invoke.target.clone(),
+        receiver: Box::new(receiver),
+        name: Box::new(name),
+        actuals,
+        line,
     })
 }
 

@@ -47,6 +47,7 @@ pub enum ErrorCode {
     // type-check
     ETypeMismatch,
     EReflectTargetType,
+    EReflectReceiverType,
     EAssignTypeMismatch,
     EReturnTypeMismatch,
     EActualTypeMismatch,
@@ -110,6 +111,8 @@ impl ErrorCode {
             ENameResolutionOther => "E_NAME_RESOLUTION_OTHER",
             ETypeMismatch => "E_TYPE_MISMATCH",
             EReflectTargetType => "E_REFLECT_TARGET_TYPE",
+            EReflectReceiverType => "E_REFLECT_RECEIVER_TYPE",
+
             EAssignTypeMismatch => "E_ASSIGN_TYPE_MISMATCH",
             EReturnTypeMismatch => "E_RETURN_TYPE_MISMATCH",
             EActualTypeMismatch => "E_ACTUAL_TYPE_MISMATCH",

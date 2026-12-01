@@ -386,6 +386,19 @@ fn check_stmt(
             }
             TypedStmt::CallStmt(typed_call)
         }
+
+        Stmt::Invoke(invoke) => {
+            if invoke.target != Type::Void {
+                return Err(TypeError::new(
+                    ErrorCode::ENonvoidCallAsStatement,
+                    invoke.line,
+                    "result of non-void invoke is discarded",
+                ));
+            }
+            TypedStmt::Invoke(expressions::check_reflect_invoke(
+                invoke, scope, ctx, table,
+            )?)
+        }
     })
 }
 

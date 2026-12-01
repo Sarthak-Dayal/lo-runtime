@@ -11,9 +11,9 @@ mod typed_ast;
 pub use class_table::{ClassInfo, ClassTable, ConstructorSig, FieldInfo, MethodEntry, MethodSig};
 pub use errors::{ErrorCode, TypeError};
 pub use typed_ast::{
-    BindingInfo, CastDirection, ClassKind, MethodResolution, TypedClassDecl, TypedConstructor,
-    TypedDelegation, TypedExpr, TypedMethodBody, TypedMethodCall, TypedMethodDecl, TypedObjName,
-    TypedProgram, TypedStmt, TypedVar,
+    BindingInfo, CastDirection, ClassKind, MethodResolution, ReflectionUses, TypedClassDecl,
+    TypedConstructor, TypedDelegation, TypedExpr, TypedMethodBody, TypedMethodCall,
+    TypedMethodDecl, TypedObjName, TypedProgram, TypedReflectInvoke, TypedStmt, TypedVar,
 };
 
 use crate::ast::Program;
