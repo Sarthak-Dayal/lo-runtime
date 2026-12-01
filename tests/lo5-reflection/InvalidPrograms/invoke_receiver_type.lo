@@ -1,0 +1,8 @@
+// The receiver must have a user class type.
+// expected compile error: E_REFLECT_RECEIVER_TYPE
+
+class Main () {
+    int main() {
+        return invoke(int, 5, "run");
+    }
+}

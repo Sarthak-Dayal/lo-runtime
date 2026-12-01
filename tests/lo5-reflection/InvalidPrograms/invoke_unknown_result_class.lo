@@ -1,0 +1,10 @@
+// The requested type must name a declared class.
+// expected compile error: E_UNKNOWN_CLASS
+
+class Main () {
+    int main() {
+        Main m;
+        m = invoke(Missing, this, "run");
+        return 0;
+    }
+}

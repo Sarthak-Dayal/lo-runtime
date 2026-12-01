@@ -1,0 +1,11 @@
+// The expression form cannot request void.
+// expected compile error: E_VOID_CALL_IN_EXPRESSION
+
+class Main () {
+    void run() { out.println(); }
+    int main() {
+        int x;
+        x = invoke(void, this, "run");
+        return 0;
+    }
+}
