@@ -1,4 +1,4 @@
-# LO-5 allocation, construction and invocation tests
+# LO-5 native reflection tests
 
 `ValidPrograms/` covers constructor-free defaults, inherited String fields,
 collection during allocation, constructor selection and delegation, and
@@ -31,3 +31,11 @@ Set `LO_COMPILER` and `LO_RUNTIME` to use binaries built elsewhere. The runner
 compiles each runtime case with linear scan and spill-all and runs the
 marked GC cases at both the default and reduced heap sizes. The reflection
 metadata and helper contracts are in [the runtime ABI](../../runtime-abi.md#51-native-rust-reflection-allocation).
+
+The `reflect_*` cases cover all ten ReflectInfo queries without `invoke`,
+inherited fields, overriding-method enumeration, empty classes, root parent
+names, type-only use, negative/upper-bound query indices, `reflect(null)` (140),
+and query calls on null (102). `reflect_gc` checks fresh ReflectInfo identity,
+passing/returning and field storage, and uses two graphs that cannot coexist in
+2 KiB to check that ReflectInfo does not retain its source receiver. The same
+case exercises allocating String queries after repeated collections.

@@ -1,0 +1,35 @@
+// ReflectInfo survives collection, passing/returning, field storage and receiver loss.
+// main method return value: 0
+// gc stress heap: 2048
+class Node (Node next; String label;) { }
+class Holder (ReflectInfo info;) {
+    ReflectInfo get() { return info; }
+}
+class Main () {
+    ReflectInfo identity(ReflectInfo info) { return info; }
+    int main() {
+        Node n; ReflectInfo info; ReflectInfo other; Holder h; int i; String s;
+        s = "node"; i = 0;
+        while ((i < 40)) { n = new Node(n, s); i = (i + 1); }
+        info = reflect(n); other = reflect(n);
+        out.print_bool((info = other)); out.println();
+        h = new Holder(this.identity(info));
+        n = null; info = null; other = null;
+        // Both chains cannot fit in 2 KiB: retaining the old receiver would OOM.
+        s = "replacement"; i = 0;
+        while ((i < 40)) { n = new Node(n, s); i = (i + 1); }
+        n = null;
+        i = 0;
+        while ((i < 500)) {
+            n = new Node(null, "discard");
+            other = reflect(n);
+            s = other.class_name();
+            i = (i + 1);
+        }
+        info = h.get();
+        out.print_string(info.class_name()); out.println();
+        out.print_string(info.field_name(1)); out.println();
+        out.print_string(info.field_type(1)); out.println();
+        return 0;
+    }
+}

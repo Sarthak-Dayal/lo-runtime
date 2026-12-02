@@ -1,0 +1,10 @@
+// A type-only use needs the ReflectInfo descriptor/wrappers, but not reflect().
+// main method return value: 0
+class Box (ReflectInfo info;) { ReflectInfo get() { return info; } }
+class Main () {
+    int main() {
+        Box b; ReflectInfo r;
+        b = new Box(null); r = b.get();
+        out.print_bool((r = null)); out.println(); return 0;
+    }
+}

@@ -2,8 +2,8 @@
 
 use crate::ast::Type;
 use crate::ir::{
-    reflect_metadata, CallTarget, FunctionIr, IrType, Operand, Signature, Terminator,
-    GENERATED_LINE,
+    reflect_metadata, CallTarget, FunctionIr, InstructionKind, IrType, Operand, Signature,
+    Terminator, GENERATED_LINE,
 };
 use crate::symbols;
 use crate::type_checker::{TypedConstructor, TypedExpr, TypedReflectInvoke};
@@ -34,6 +34,64 @@ pub(super) fn lower_construct(
 }
 
 impl Builder<'_, '_> {
+    pub(super) fn reflect_info(
+        &mut self,
+        receiver: &TypedExpr,
+        line: u32,
+    ) -> Result<Operand, String> {
+        let receiver = self.expression(receiver)?;
+        let table = self.ctx.symbol(symbols::REFLECTION_CLASSES)?;
+        // Validate before allocation. Only a static pointer survives this call,
+        // so the ReflectInfo object does not keep its receiver alive.
+        let meta = self.runtime_value(
+            "lo_reflect_class",
+            vec![Operand::Symbol(table), receiver],
+            line,
+        )?;
+        let descriptor = self.ctx.symbol(&symbols::class_descriptor("ReflectInfo"))?;
+        let info = self.runtime_value("lo_alloc", vec![Operand::Symbol(descriptor)], line)?;
+        self.emit(
+            InstructionKind::Store {
+                base: info,
+                offset: self.ctx.target.reflect_info_metadata() as i32,
+                value: meta,
+                ty: IrType::Ptr,
+            },
+            line,
+        );
+        Ok(info)
+    }
+
+    pub(super) fn reflect_query(
+        &mut self,
+        method: &crate::type_checker::TypedMethodDecl,
+    ) -> Result<(), String> {
+        // Ordinary dispatch already checked the ReflectInfo receiver for null.
+        // The runtime reads static metadata only, even when producing a String.
+        let meta = self.load(
+            self.receiver(),
+            self.ctx.target.reflect_info_metadata() as i32,
+            IrType::Ptr,
+            method.line,
+        );
+        let mut args = vec![meta];
+        args.extend(
+            self.function
+                .params
+                .iter()
+                .skip(1)
+                .copied()
+                .map(Operand::Value),
+        );
+        let result = self.runtime_value(
+            &format!("lo_reflect_{}", method.method_name),
+            args,
+            method.line,
+        )?;
+        self.finish(Terminator::Return(Some(result)), None);
+        Ok(())
+    }
+
     pub(super) fn reflect_construct(
         &mut self,
         class: &str,

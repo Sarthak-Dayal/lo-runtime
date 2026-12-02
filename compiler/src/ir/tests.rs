@@ -1698,3 +1698,53 @@ fn debug_build_marks_a_jump_that_starts_its_block() {
         }
     }
 }
+
+#[test]
+fn reflect_allocates_after_validation_and_stores_only_static_metadata() {
+    let p = lowered("class Box () { int f() { return 1; } }
+        class Main () { int main() { ReflectInfo r; r = reflect(new Box()); return r.method_count(); } }",
+        DebugMode::Off);
+    let main = function(&p, "lo_method_4_Main_4_main");
+    let instructions: Vec<_> = main.blocks.iter().flat_map(|b| &b.instructions).collect();
+    let lookup = instructions
+        .iter()
+        .position(|i| {
+            matches!(i.kind,
+        InstructionKind::Call { target: CallTarget::Direct(s), .. }
+        if p.symbols[s.0].name == "lo_reflect_class")
+        })
+        .unwrap();
+    assert!(matches!(instructions[lookup + 1].kind,
+        InstructionKind::Call { target: CallTarget::Direct(s), .. }
+        if p.symbols[s.0].name == "lo_alloc"));
+    assert!(matches!(
+        instructions[lookup + 2].kind,
+        InstructionKind::Store {
+            ty: IrType::Ptr,
+            offset: 16,
+            ..
+        }
+    ));
+    // No invoke occurs, but introspection must still see Box.f.
+    let methods = p.find_symbol("lo_reflect_class_3_Box_methods").unwrap();
+    let data = p.data.iter().find(|d| d.symbol == methods).unwrap();
+    assert_eq!(data.items.len(), 6); // One MethodMeta record.
+    let expected = p.find_symbol("lo_method_3_Box_1_f").unwrap();
+    assert_eq!(data.items.last(), Some(&DataItem::Addr(expected)));
+}
+
+#[test]
+fn reflect_info_helpers_do_not_leak_into_nonreflection_programs() {
+    let plain = lowered("class Main () { int main() { return 0; } }", DebugMode::Off);
+    assert!(!plain
+        .symbols
+        .iter()
+        .any(|s| s.name.contains("ReflectInfo") || s.name.starts_with("lo_reflect_")));
+    let typed_only = lowered(
+        "class Main () { int main() { ReflectInfo r; r = null; return 0; } }",
+        DebugMode::Off,
+    );
+    assert!(typed_only.find_symbol("lo_class_11_ReflectInfo").is_some());
+    assert!(typed_only.find_symbol("lo_reflect_class_name").is_some());
+    assert!(typed_only.find_symbol("lo_reflect_class").is_none());
+}

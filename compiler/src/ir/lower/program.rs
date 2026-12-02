@@ -30,9 +30,10 @@ pub fn lower_program(
     if program.reflection.any() && target != crate::layout::NATIVE {
         return Err("IR: reflection requires the native target".into());
     }
-    if program.reflection.reflect_info || program.reflection.getfield || program.reflection.setfield
-    {
-        return Err("[E_REFLECT_UNIMPLEMENTED] reflect/ReflectInfo and field-access native lowering are not implemented yet".into());
+    if program.reflection.getfield || program.reflection.setfield {
+        return Err(
+            "[E_REFLECT_UNIMPLEMENTED] field-access native lowering is not implemented yet".into(),
+        );
     }
     let mut ctx = Context::new(classes, target, debug);
     ctx.declarations(program)?;
@@ -106,6 +107,13 @@ impl<'a> Context<'a> {
                 self.ir.declare_constructor(name, ctor)?;
             }
             for method in &class.methods {
+                if matches!(
+                    method.body,
+                    crate::type_checker::TypedMethodBody::ReflectQuery
+                ) {
+                    self.ir
+                        .runtime_function(&format!("lo_reflect_{}", method.method_name))?;
+                }
                 self.ir
                     .declare_method(name, &info.effective_methods[&method.method_name].sig)?;
             }
@@ -113,6 +121,9 @@ impl<'a> Context<'a> {
                 .insert(name.clone(), class_layout(self.target, self.classes, name));
         }
         crate::ir::statics::define_static_data(&mut self.ir, self.classes, self.target)?;
+        if program.reflection.reflect {
+            self.ir.runtime_function("lo_reflect_class")?;
+        }
         if program.reflection.allocate {
             self.ir.runtime_function("lo_reflect_allocate")?;
         }

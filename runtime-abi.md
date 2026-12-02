@@ -429,3 +429,46 @@ Teams may extend the test suite for LO-5 features.
 ## 7. Versioning and stability
 
 This ABI is the contract for Fall 2026. Changes during the semester are announced and dated in the course repository. LO-5 extensions are *additions*: a published entry point will not change signature mid-semester.
+
+### 5.2 Native ReflectInfo queries
+
+`ReflectInfo` is a compiler-generated, nonconstructible preamble class. Its
+native instance is an ordinary Object header followed by one pointer to static
+`ClassMeta` data (24 bytes total, metadata at offset 16 on x86-64). The descriptor
+has no managed pointer offsets: the metadata pointer is not traced, and the
+object does not retain the receiver passed to `reflect`. The hidden slot is not
+a source-language field. No core object-header or ClassDescriptor layout changes.
+
+`lo_reflect_class(table, receiver) -> ClassMeta*` validates the receiver and finds
+its runtime descriptor in the class table. A null receiver or missing class
+aborts with `lo_reflect: null receiver` or `lo_reflect: unknown class`, exit 140.
+Only after lookup succeeds does generated code allocate a fresh ReflectInfo with
+`lo_alloc` and store the metadata pointer as an IR `Ptr`.
+
+Ordinary ReflectInfo methods load that pointer and call these native helpers:
+
+| Helper | Arguments after `meta: ClassMeta*` | Result |
+|---|---|---|
+| `lo_reflect_class_name` | none | String reference |
+| `lo_reflect_parent_name` | none | String reference; empty string for a root class |
+| `lo_reflect_field_count` | none | int32 |
+| `lo_reflect_field_name` | `i: int32` | String reference |
+| `lo_reflect_field_type` | `i: int32` | String reference |
+| `lo_reflect_method_count` | none | int32 |
+| `lo_reflect_method_name` | `i: int32` | String reference |
+| `lo_reflect_method_return` | `i: int32` | String reference |
+| `lo_reflect_method_arity` | `i: int32` | int32 |
+| `lo_reflect_method_param_type` | `i: int32, j: int32` | String reference |
+
+Indices are zero-based; negative or out-of-range indices abort with
+`lo_reflect: index out of range`, exit 140. Type names are `int`, `bool`, `String`,
+`void`, or the declared class name. Fields follow inherited-first declaration
+order, and methods follow vtable order with each override appearing once.
+Methods are emitted for introspection even when the program never uses `invoke`.
+
+Query helpers receive only static metadata and scalar indices. String results
+may allocate, but the helper retains no managed receiver across allocation.
+Normal compiler rooting protects caller values, including the ReflectInfo when
+live afterward. Query dispatch on a null ReflectInfo uses the ordinary method
+null check (102); allocation failure remains 137. Reflection helpers remain
+native-only and are declared in compiler output only when needed.

@@ -42,12 +42,7 @@ fn lower_method(
     match &method.body {
         TypedMethodBody::UserDefined { stmts, .. } => builder.statements(stmts)?,
         TypedMethodBody::Io(op) => builder.io_wrapper(op, method.line)?,
-        TypedMethodBody::ReflectQuery => {
-            return Err(
-                "[E_REFLECT_UNIMPLEMENTED] ReflectInfo query lowering is not implemented yet"
-                    .into(),
-            )
-        }
+        TypedMethodBody::ReflectQuery => builder.reflect_query(method)?,
     }
     builder.complete(&method.return_type, method.line, method.end_line)
 }
@@ -517,7 +512,8 @@ impl<'ctx, 'ast> Builder<'ctx, 'ast> {
                 let args = self.actuals(actuals)?;
                 self.allocate(class, args, *line)?
             }
-            TypedExpr::Reflect(..) | TypedExpr::GetField(_) => return Err(
+            TypedExpr::Reflect(receiver, line) => self.reflect_info(receiver, *line)?,
+            TypedExpr::GetField(_) => return Err(
                 "[E_REFLECT_UNIMPLEMENTED] reflection expression lowering is not implemented yet"
                     .into(),
             ),

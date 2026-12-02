@@ -35,7 +35,7 @@ struct ClassEntry {
 }
 
 #[repr(C)]
-struct ClassMeta {
+pub(crate) struct ClassMeta {
     descriptor: *const ClassDescriptor,
     field_count: u32,
     method_count: u32,
@@ -268,4 +268,153 @@ pub(crate) unsafe extern "C" fn lo_reflect_method(
         abort(Failure::ArgumentTypeMismatch);
     }
     core::ptr::addr_of!(method.code)
+}
+
+/// Find an object's runtime metadata before allocating ReflectInfo.
+///
+/// # Safety
+/// `table` is compiler-emitted static data; `receiver` is null or a live user object.
+#[no_mangle]
+pub(crate) unsafe extern "C" fn lo_reflect_class(
+    table: *const ClassTable,
+    receiver: *const Object,
+) -> *const ClassMeta {
+    if receiver.is_null() {
+        runtime_abort("lo_reflect: null receiver", EXIT_REFLECT);
+    }
+    class_entries(table)
+        .iter()
+        .find(|entry| core::ptr::eq(entry.descriptor, (*receiver).class_descriptor))
+        .map(|entry| entry.meta)
+        .unwrap_or_else(|| abort(Failure::UnknownClass))
+}
+
+// Query helpers only borrow immutable, static metadata. A String result may
+// allocate and collect, but no managed input pointer survives that allocation.
+unsafe fn descriptor_name(descriptor: *const ClassDescriptor) -> *mut Object {
+    if descriptor.is_null() {
+        return core::ptr::addr_of!(LO_EMPTY_STRING).cast_mut().cast();
+    }
+    string_ops::lo_string_new((*descriptor).name, (*descriptor).name_len)
+}
+
+unsafe fn type_name(tag: TypeTag) -> *mut Object {
+    let text: &[u8] = match tag.addr() {
+        1 => b"void",
+        2 => b"int",
+        3 => b"bool",
+        STRING_TAG => b"String",
+        value if value >= FIRST_CLASS_TAG => return descriptor_name(tag),
+        _ => abort(Failure::TypeMismatch),
+    };
+    string_ops::lo_string_new(text.as_ptr(), text.len() as u32)
+}
+
+fn count(value: u32) -> i32 {
+    i32::try_from(value)
+        .unwrap_or_else(|_| runtime_abort("lo_reflect: count overflow", EXIT_REFLECT))
+}
+
+fn indexed<T>(items: &[T], index: i32) -> &T {
+    usize::try_from(index)
+        .ok()
+        .and_then(|i| items.get(i))
+        .unwrap_or_else(|| runtime_abort("lo_reflect: index out of range", EXIT_REFLECT))
+}
+
+unsafe fn field(meta: *const ClassMeta, index: i32) -> &'static FieldMeta {
+    indexed(records((*meta).fields, (*meta).field_count), index)
+}
+
+unsafe fn method(meta: *const ClassMeta, index: i32) -> &'static MethodMeta {
+    indexed(records((*meta).methods, (*meta).method_count), index)
+}
+
+/// # Safety
+/// `meta` must point to compiler-emitted static class metadata.
+#[no_mangle]
+pub(crate) unsafe extern "C" fn lo_reflect_class_name(meta: *const ClassMeta) -> *mut Object {
+    descriptor_name((*meta).descriptor)
+}
+
+/// # Safety
+/// `meta` must point to compiler-emitted static class metadata.
+#[no_mangle]
+pub(crate) unsafe extern "C" fn lo_reflect_parent_name(meta: *const ClassMeta) -> *mut Object {
+    descriptor_name((*(*meta).descriptor).parent)
+}
+
+/// # Safety
+/// `meta` must point to compiler-emitted static class metadata.
+#[no_mangle]
+pub(crate) unsafe extern "C" fn lo_reflect_field_count(meta: *const ClassMeta) -> i32 {
+    count((*meta).field_count)
+}
+
+/// # Safety
+/// `meta` must point to compiler-emitted static class metadata.
+#[no_mangle]
+pub(crate) unsafe extern "C" fn lo_reflect_field_name(
+    meta: *const ClassMeta,
+    i: i32,
+) -> *mut Object {
+    let field = field(meta, i);
+    string_ops::lo_string_new(field.name, field.name_len)
+}
+
+/// # Safety
+/// `meta` must point to compiler-emitted static class metadata.
+#[no_mangle]
+pub(crate) unsafe extern "C" fn lo_reflect_field_type(
+    meta: *const ClassMeta,
+    i: i32,
+) -> *mut Object {
+    type_name(field(meta, i).tag)
+}
+
+/// # Safety
+/// `meta` must point to compiler-emitted static class metadata.
+#[no_mangle]
+pub(crate) unsafe extern "C" fn lo_reflect_method_count(meta: *const ClassMeta) -> i32 {
+    count((*meta).method_count)
+}
+
+/// # Safety
+/// `meta` must point to compiler-emitted static class metadata.
+#[no_mangle]
+pub(crate) unsafe extern "C" fn lo_reflect_method_name(
+    meta: *const ClassMeta,
+    i: i32,
+) -> *mut Object {
+    let method = method(meta, i);
+    string_ops::lo_string_new(method.name, method.name_len)
+}
+
+/// # Safety
+/// `meta` must point to compiler-emitted static class metadata.
+#[no_mangle]
+pub(crate) unsafe extern "C" fn lo_reflect_method_return(
+    meta: *const ClassMeta,
+    i: i32,
+) -> *mut Object {
+    type_name(method(meta, i).return_tag)
+}
+
+/// # Safety
+/// `meta` must point to compiler-emitted static class metadata.
+#[no_mangle]
+pub(crate) unsafe extern "C" fn lo_reflect_method_arity(meta: *const ClassMeta, i: i32) -> i32 {
+    count(method(meta, i).arity)
+}
+
+/// # Safety
+/// `meta` must point to compiler-emitted static class metadata.
+#[no_mangle]
+pub(crate) unsafe extern "C" fn lo_reflect_method_param_type(
+    meta: *const ClassMeta,
+    i: i32,
+    j: i32,
+) -> *mut Object {
+    let method = method(meta, i);
+    type_name(*indexed(records(method.param_tags, method.arity), j))
 }

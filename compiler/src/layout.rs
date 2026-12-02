@@ -55,6 +55,11 @@ impl Target {
         size
     }
 
+    /// ReflectInfo contains one static metadata pointer, outside GC pointer offsets.
+    pub fn reflect_info_metadata(self) -> u32 {
+        self.header_size()
+    }
+
     pub fn field_offset(self, index: usize) -> u32 {
         self.header_size() + self.ptr * index as u32
     }
@@ -134,7 +139,9 @@ pub fn class_layout(target: Target, table: &ClassTable, class: &str) -> ClassLay
     let pointer_offsets = offsets_where(|ty| matches!(ty, Type::String | Type::Class(_)));
     let string_offsets = offsets_where(|ty| *ty == Type::String);
     let output_destination = (class == "Output").then(|| target.field_offset(fields.len()));
-    let slots = fields.len() + usize::from(output_destination.is_some());
+    let slots = fields.len()
+        + usize::from(output_destination.is_some())
+        + usize::from(class == "ReflectInfo");
     ClassLayout {
         instance_size: target.field_offset(slots),
         pointer_offsets,
@@ -222,5 +229,21 @@ pub(crate) mod tests {
             (output.output_destination, output.instance_size),
             (Some(16), 24)
         );
+    }
+}
+
+#[cfg(test)]
+mod reflect_info_tests {
+    use super::*;
+
+    #[test]
+    fn metadata_slot_is_not_a_managed_field() {
+        let table = tests::check("class Main () { int main() { ReflectInfo r; return 0; } }");
+        let layout = class_layout(NATIVE, &table, "ReflectInfo");
+        assert_eq!(NATIVE.reflect_info_metadata(), 16);
+        assert_eq!(layout.instance_size, 24);
+        assert!(layout.fields.is_empty());
+        assert!(layout.pointer_offsets.is_empty());
+        assert!(layout.string_offsets.is_empty());
     }
 }

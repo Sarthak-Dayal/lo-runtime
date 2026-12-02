@@ -320,8 +320,6 @@ mod tests {
     #[test]
     fn incomplete_native_forms_fail_explicitly_before_ir_generation() {
         for body in [
-            "return (reflect(null)).field_count();",
-            "ReflectInfo r; r = null; return 0;",
             "Box b; return getfield(int, b, \"count\");",
             "Box b; setfield(int, b, \"count\", 3); return 0;",
         ] {
