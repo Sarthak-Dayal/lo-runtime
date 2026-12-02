@@ -27,11 +27,22 @@ pub struct ReflectionUses {
     pub allocate: bool,
     pub new_instance: bool,
     pub invoke: bool,
+    pub reflect: bool,
+    pub getfield: bool,
+    pub setfield: bool,
+    /// Includes type-only uses, so targets without ReflectInfo reject them too.
+    pub reflect_info: bool,
 }
 
 impl ReflectionUses {
     pub fn any(self) -> bool {
-        self.allocate || self.new_instance || self.invoke
+        self.allocate
+            || self.new_instance
+            || self.invoke
+            || self.reflect
+            || self.getfield
+            || self.setfield
+            || self.reflect_info
     }
 }
 
@@ -89,6 +100,7 @@ pub enum TypedMethodBody {
         stmts: Vec<TypedStmt>,
     },
     Io(IoOp),
+    ReflectQuery,
 }
 
 #[derive(Clone)]
@@ -129,10 +141,18 @@ pub enum TypedStmt {
     CallStmt(TypedMethodCall),
     /// P59: a void reflective call.
     Invoke(TypedReflectInvoke),
+    SetField(TypedReflectField, TypedExpr),
 }
 
-/// P56 and P59. `target` is the requested return type (void only for P59);
-/// the argument types the runtime validates come from each actual's `ty()`.
+/// P55 and P58 share a checked receiver, field name, and requested type.
+pub struct TypedReflectField {
+    pub target: Type,
+    pub receiver: Box<TypedExpr>,
+    pub name: Box<TypedExpr>,
+    pub line: u32,
+}
+
+/// P56 and P59. Argument types for runtime validation come from each actual.
 pub struct TypedReflectInvoke {
     pub target: Type,
     pub receiver: Box<TypedExpr>,
@@ -153,6 +173,7 @@ impl TypedStmt {
             | TypedStmt::Empty(line) => *line,
             TypedStmt::CallStmt(call) => call.line,
             TypedStmt::Invoke(invoke) => invoke.line,
+            TypedStmt::SetField(field, _) => field.line,
         }
     }
 }
@@ -208,6 +229,8 @@ pub enum TypedExpr {
         actuals: Vec<TypedExpr>,
         line: u32,
     },
+    Reflect(Box<TypedExpr>, u32),
+    GetField(TypedReflectField),
     ReflectConstruct {
         class: String,
         name: Box<TypedExpr>,
@@ -268,6 +291,8 @@ impl TypedExpr {
             | TypedExpr::ReflectConstruct { class, .. } => Some(Type::Class(class.clone())),
             TypedExpr::Var { binding, .. } => Some(binding.ty().clone()),
             TypedExpr::Call(call) => Some(call.return_type.clone()),
+            TypedExpr::Reflect(..) => Some(Type::Class("ReflectInfo".into())),
+            TypedExpr::GetField(field) => Some(field.target.clone()),
             TypedExpr::ReflectInvoke(invoke) => Some(invoke.target.clone()),
             TypedExpr::Ternary { ty: Some(ty), .. }
             | TypedExpr::Binop { ty, .. }

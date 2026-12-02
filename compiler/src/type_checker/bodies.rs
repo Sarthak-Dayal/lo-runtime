@@ -145,7 +145,10 @@ pub(super) fn check_bodies(
     table: &ClassTable,
 ) -> Result<TypedProgram, TypeError> {
     let mut typed_classes = Vec::with_capacity(program.classes.len());
-    let reflection = Cell::default();
+    let reflection = Cell::new(ReflectionUses {
+        reflect_info: table.class_exists(super::reflect_info::CLASS_NAME),
+        ..ReflectionUses::default()
+    });
 
     for class in &program.classes {
         let info = table.get(&class.class_name).unwrap();
@@ -159,6 +162,17 @@ pub(super) fn check_bodies(
                         return_type: method.return_type.clone(),
                         formals: typed_formals(&method.formals),
                         body: TypedMethodBody::Io(op.clone()),
+                        line: method.line,
+                        end_line: GENERATED_LINE,
+                    });
+                    continue;
+                }
+                MethodBody::ReflectQuery => {
+                    typed_methods.push(TypedMethodDecl {
+                        method_name: method.method_name.clone(),
+                        return_type: method.return_type.clone(),
+                        formals: typed_formals(&method.formals),
+                        body: TypedMethodBody::ReflectQuery,
                         line: method.line,
                         end_line: GENERATED_LINE,
                     });
@@ -387,6 +401,21 @@ fn check_stmt(
             TypedStmt::CallStmt(typed_call)
         }
 
+        Stmt::SetField(field, value) => {
+            let field = expressions::check_reflect_field(field, scope, ctx, table)?;
+            let value = check_expr(value, scope, ctx, table)?;
+            if !assignment_compatible(&typed_of(&value), &field.target, table) {
+                return Err(TypeError::new(
+                    ErrorCode::EReflectValueType,
+                    field.line,
+                    "setfield value is not assignment-compatible with the requested type",
+                ));
+            }
+            let mut uses = ctx.reflection.get();
+            uses.setfield = true;
+            ctx.reflection.set(uses);
+            TypedStmt::SetField(field, value)
+        }
         Stmt::Invoke(invoke) => {
             if invoke.target != Type::Void {
                 return Err(TypeError::new(

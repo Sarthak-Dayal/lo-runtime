@@ -63,6 +63,7 @@ pub enum ConstructorDelegation {
 pub enum MethodBody {
     UserDefined(BodyScope),
     Io(IoOp),
+    ReflectQuery,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -98,6 +99,17 @@ pub enum Stmt {
     CallStmt(MethodCall),
     /// P59: `invoke(void, e, n (, Actuals)?) ;`
     Invoke(ReflectInvoke),
+    /// P58: checked reflective field assignment.
+    SetField(ReflectField, Expr),
+}
+
+/// Shared operands of P55 and P58; the write value belongs to the statement.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReflectField {
+    pub target: Type,
+    pub receiver: Box<Expr>,
+    pub name: Box<Expr>,
+    pub line: u32,
 }
 
 /// P56 and P59 share one shape; the type checker picks the form from `target`.
@@ -127,6 +139,10 @@ pub enum Expr {
     This(u32),
     Null(u32),
     New(String, Vec<Expr>, u32),
+    /// P54: introspect the runtime class of a user object.
+    Reflect(Box<Expr>, u32),
+    /// P55: checked reflective field read.
+    GetField(ReflectField),
     ReflectConstruct {
         target: Type,
         name: Box<Expr>,

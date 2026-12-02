@@ -14,7 +14,7 @@ classes, excluded preamble classes, incompatible requested types, invalid
 arity, and static argument mismatches. The validation-order case checks that
 the name and both actual arguments are evaluated before the class type check.
 The `invoke_*` aborts cover a null receiver (after every operand's side
-effects), an unknown method, a requested-type mismatch, wrong arity, and an
+effects, exit 102), an unknown method, a requested-type mismatch, wrong arity, and an
 argument whose static type is not a subtype of the parameter.
 
 `InvalidPrograms/` checks the static target-type and name-expression rules.

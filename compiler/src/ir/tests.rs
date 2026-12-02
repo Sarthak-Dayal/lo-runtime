@@ -1043,8 +1043,10 @@ fn dead_copy_removal_preserves_calls_with_unused_results() {
         line: 1,
     });
     liveness::remove_dead_copies(function, DebugMode::Off);
-    assert!(matches!(function.blocks[0].instructions[0].kind,
-        InstructionKind::Call { .. }));
+    assert!(matches!(
+        function.blocks[0].instructions[0].kind,
+        InstructionKind::Call { .. }
+    ));
 }
 
 fn lowered(source: &str, debug: DebugMode) -> ProgramIr {

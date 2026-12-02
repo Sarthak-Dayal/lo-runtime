@@ -89,3 +89,30 @@ not counted.
 
 **Interpreter (`--run`) only:** very deep recursion (between 5,000 and 20,000
 frames) overflows the interpreter's own stack. Native and WASM are unaffected.
+
+## LO-5 incremental implementation
+
+The remaining frontend work builds on `lo5/rahik-invoke`, which includes
+`lo5/sarthak-allocation`. The planned follow-ups are:
+
+1. **Reflection frontend:** parse and type-check `reflect`, `getfield`, and
+   `setfield`; inject `ReflectInfo` only when referenced, with the ten query
+   signatures from the specification. This is the current increment.
+2. **ReflectInfo execution:** add native lowering and runtime query helpers,
+   including metadata emission for programs that introspect without `invoke`.
+   The hidden metadata pointer refers to static data, not the receiver, and
+   must not be scanned as a GC root.
+3. **Integration and examples:** integrate Jay's checked field-access helpers,
+   validate all operations together under GC and debug builds, and add the
+   serializer round trip with shared references and a cycle. Preserve existing
+   native/WASM behavior for programs that do not use reflection.
+
+At this stage `--check` accepts the new forms. Native compilation of them
+fails explicitly with `E_REFLECT_UNIMPLEMENTED` until their lowering lands;
+WASM and the interpreter reject reflection with `E_REFLECT_UNSUPPORTED_TARGET`.
+Existing `allocate`, `new_instance`, and `invoke` execution remains available.
+
+The revision decision is that **a null `invoke` receiver exits 102**, after
+all operands have been evaluated. The invocation runtime and its existing side-effect-order test now use 102.
+Other reflective validation failures retain 140. ReflectInfo query
+calls on null use the ordinary null-method-call behavior (102).

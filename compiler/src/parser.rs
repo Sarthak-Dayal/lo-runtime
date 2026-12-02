@@ -395,6 +395,15 @@ impl<'a> Parser<'a> {
             }
             // P19, via P47: ObjName -> this | P48: ObjName -> super | P49: ObjName -> ( Expr )
             TokenKind::KwThis | TokenKind::KwSuper | TokenKind::LParen => self.parse_call_stmt(),
+            // P58: Stmt -> setfield ( Type , Expr , Expr , Expr ) ;
+            TokenKind::KwSetfield => {
+                let field = self.parse_reflect_field()?;
+                self.expect(TokenKind::Comma, ErrorCode::EParsePhaseOther)?;
+                let value = self.parse_expr()?;
+                self.expect(TokenKind::RParen, ErrorCode::EParsePhaseOther)?;
+                self.expect(TokenKind::Semicolon, ErrorCode::EParsePhaseOther)?;
+                Ok(Stmt::SetField(field, value))
+            }
             // P59: Stmt -> invoke ( Type , Expr , Expr (, Actuals)? ) ;
             TokenKind::KwInvoke => {
                 let invoke = self.parse_reflect_invoke()?;
@@ -511,6 +520,20 @@ impl<'a> Parser<'a> {
             }
             // P22: Expr -> new ClassName ( (Actuals)? )
             TokenKind::KwNew => self.parse_new_expr(),
+            // P54: Expr -> reflect ( Expr )
+            TokenKind::KwReflect => {
+                self.advance();
+                self.expect(TokenKind::LParen, ErrorCode::EParsePhaseOther)?;
+                let receiver = self.parse_expr()?;
+                self.expect(TokenKind::RParen, ErrorCode::EParsePhaseOther)?;
+                Ok(Expr::Reflect(Box::new(receiver), line))
+            }
+            // P55: Expr -> getfield ( Type , Expr , Expr )
+            TokenKind::KwGetfield => {
+                let field = self.parse_reflect_field()?;
+                self.expect(TokenKind::RParen, ErrorCode::EParsePhaseOther)?;
+                Ok(Expr::GetField(field))
+            }
             TokenKind::KwAllocate | TokenKind::KwNewInstance => self.parse_reflect_construct(),
             // P56: Expr -> invoke ( Type , Expr , Expr (, Actuals)? )
             TokenKind::KwInvoke => Ok(Expr::ReflectInvoke(self.parse_reflect_invoke()?)),
@@ -575,6 +598,24 @@ impl<'a> Parser<'a> {
         };
         self.expect(TokenKind::RParen, ErrorCode::EParsePhaseOther)?; // ")"
         Ok(Expr::New(class_name, actuals, line))
+    }
+
+    // Shared prefix of P55 and P58, up to the field-name expression.
+    fn parse_reflect_field(&mut self) -> Result<ReflectField, ParseError> {
+        let line = self.peek1().line;
+        self.advance();
+        self.expect(TokenKind::LParen, ErrorCode::EParsePhaseOther)?;
+        let target = self.parse_type()?;
+        self.expect(TokenKind::Comma, ErrorCode::EParsePhaseOther)?;
+        let receiver = Box::new(self.parse_expr()?);
+        self.expect(TokenKind::Comma, ErrorCode::EParsePhaseOther)?;
+        let name = Box::new(self.parse_expr()?);
+        Ok(ReflectField {
+            target,
+            receiver,
+            name,
+            line,
+        })
     }
 
     // P57 and P60: new_instance(Type, Expr [, Actuals]) and allocate(Type, Expr).
@@ -960,6 +1001,9 @@ impl<'a> Parser<'a> {
                 | TokenKind::KwAllocate
                 | TokenKind::KwNewInstance
                 | TokenKind::KwInvoke
+                | TokenKind::KwReflect
+                | TokenKind::KwGetfield
+                | TokenKind::KwSetfield
                 | TokenKind::KwReturn
                 | TokenKind::KwIf
                 | TokenKind::KwElse
@@ -993,6 +1037,8 @@ impl<'a> Parser<'a> {
                 | TokenKind::KwAllocate
                 | TokenKind::KwNewInstance
                 | TokenKind::KwInvoke
+                | TokenKind::KwReflect
+                | TokenKind::KwGetfield
                 | TokenKind::Ident(_)
                 | TokenKind::KwThis
                 | TokenKind::KwSuper
@@ -1043,7 +1089,9 @@ mod tests {
     fn method_stmts(p: &Program, class_idx: usize, method_idx: usize) -> &[Stmt] {
         match &p.classes[class_idx].methods[method_idx].body {
             MethodBody::UserDefined(scope) => &scope.stmts,
-            MethodBody::Io(_) => panic!("expected a user-defined method body"),
+            MethodBody::Io(_) | MethodBody::ReflectQuery => {
+                panic!("expected a user-defined method body")
+            }
         }
     }
 

@@ -5,14 +5,16 @@ use std::collections::{HashMap, HashSet};
 use super::{ClassInfo, ClassKind, ClassTable, ConstructorSig, ErrorCode, MethodSig, TypeError};
 use crate::ast::{ConstructorDelegation, Formal, MethodBody, Program, Type};
 
-/// Rejects user classes named Input or Output (LO-3 §3.4). Runs before
+/// Rejects user classes named Input, Output, or ReflectInfo. Runs before
 /// preamble injection, while every class in `program` is user-written.
-/// No other class or method name is reserved: generated symbols are
+/// Other class and method names are not reserved: generated symbols are
 /// length-prefixed (`symbols.rs`), so a user name cannot collide with a
 /// runtime entry point such as `lo_alloc`.
 pub(super) fn reject_reserved_class_names(program: &Program) -> Result<(), TypeError> {
     for class in &program.classes {
-        if crate::add_io_classes::CLASS_NAMES.contains(&class.class_name.as_str()) {
+        if crate::add_io_classes::CLASS_NAMES.contains(&class.class_name.as_str())
+            || class.class_name == super::reflect_info::CLASS_NAME
+        {
             return Err(TypeError::new(
                 ErrorCode::EReservedClassName,
                 class.line,
@@ -113,7 +115,7 @@ pub(super) fn gather_declarations(program: &Program) -> Result<ClassTable, TypeE
             check_formals_well_formed(&method.formals)?;
             let is_io = match &method.body {
                 MethodBody::Io(op) => Some(op.clone()),
-                MethodBody::UserDefined(_) => None,
+                MethodBody::UserDefined(_) | MethodBody::ReflectQuery => None,
             };
             own_methods.push(MethodSig {
                 method_name: method.method_name.clone(),
@@ -169,7 +171,9 @@ pub(super) fn gather_declarations(program: &Program) -> Result<ClassTable, TypeE
             });
         }
 
-        let kind = if crate::add_io_classes::CLASS_NAMES.contains(&class.class_name.as_str()) {
+        let kind = if crate::add_io_classes::CLASS_NAMES.contains(&class.class_name.as_str())
+            || class.class_name == super::reflect_info::CLASS_NAME
+        {
             ClassKind::Preamble
         } else {
             ClassKind::User

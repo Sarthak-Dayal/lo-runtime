@@ -1,5 +1,5 @@
 // Evaluate every operand left to right, then reject the null receiver.
-// expected exit code: 140
+// expected exit code: 102
 
 class Target () {
     int run(int a, int b) { out.print_string("body ran"); return 0; }

@@ -19,7 +19,10 @@ impl Function<'_, '_> {
             TypedExpr::This(class, _) => self.p20_this(class),
             TypedExpr::Var { name, binding, .. } => self.p31_variable(name, binding),
             TypedExpr::New { class, actuals, .. } => self.p22_new(class, actuals),
-            TypedExpr::ReflectConstruct { .. } | TypedExpr::ReflectInvoke(_) => {
+            TypedExpr::Reflect(..)
+            | TypedExpr::GetField(_)
+            | TypedExpr::ReflectConstruct { .. }
+            | TypedExpr::ReflectInvoke(_) => {
                 unreachable!("reflection rejected before WASM lowering")
             }
             TypedExpr::Call(call) => self.p23_call(call).expect("checked value call"),
@@ -407,6 +410,8 @@ fn expr_type(expr: &TypedExpr) -> Type {
         TypedExpr::Var { binding, .. } => binding.ty().clone(),
         TypedExpr::Call(call) => call.return_type.clone(),
         TypedExpr::ReflectInvoke(invoke) => invoke.target.clone(),
+        TypedExpr::Reflect(..) => Type::Class("ReflectInfo".into()),
+        TypedExpr::GetField(field) => field.target.clone(),
         TypedExpr::Ternary { ty: Some(ty), .. }
         | TypedExpr::Binop { ty, .. }
         | TypedExpr::Unop { ty, .. } => ty.clone(),
