@@ -2,6 +2,7 @@
 /rust/target/
 /tools/wasmrun/target/
 /compiler/target/
+/debugger/target/
 **/*.rs.bk
 
 # Zig
