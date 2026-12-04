@@ -30,6 +30,10 @@ pub fn lower_program(
     if program.reflection.any() && target != crate::layout::NATIVE {
         return Err("IR: reflection requires the native target".into());
     }
+    if program.reflection.reflect_info || program.reflection.getfield || program.reflection.setfield
+    {
+        return Err("[E_REFLECT_UNIMPLEMENTED] reflect/ReflectInfo and field-access native lowering are not implemented yet".into());
+    }
     let mut ctx = Context::new(classes, target, debug);
     ctx.declarations(program)?;
     for class in &program.classes {

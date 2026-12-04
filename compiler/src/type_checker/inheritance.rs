@@ -26,7 +26,11 @@ pub(super) fn resolve_inheritance(table: &mut ClassTable) -> Result<(), TypeErro
             }
             if table.classes[parent].kind == ClassKind::Preamble {
                 return Err(TypeError::new(
-                    ErrorCode::EInheritanceCheckOther,
+                    if parent == super::reflect_info::CLASS_NAME {
+                        ErrorCode::EReflectReservedClass
+                    } else {
+                        ErrorCode::EInheritanceCheckOther
+                    },
                     info.decl_line,
                     format!(
                         "class '{}' may not extend the non-extensible class '{}'",

@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use super::super::typed_ast::TypedReflectInvoke;
+use super::super::typed_ast::{TypedReflectField, TypedReflectInvoke};
 use super::super::{CastDirection, ClassKind, ClassTable, ErrorCode, TypeError, TypedExpr};
 use super::calls::{check_constructor_call, check_method_call};
 use super::{check_type_reference, resolve_name, BodyCtx, Scope};
@@ -89,7 +89,11 @@ pub(super) fn check_expr(
             })?;
             if info.kind == ClassKind::Preamble {
                 return Err(TypeError::new(
-                    ErrorCode::ETypeCheckOther,
+                    if class_name == "ReflectInfo" {
+                        ErrorCode::EReflectReservedClass
+                    } else {
+                        ErrorCode::ETypeCheckOther
+                    },
                     *line,
                     format!("'{}' cannot be instantiated directly", class_name),
                 ));
@@ -110,6 +114,21 @@ pub(super) fn check_expr(
             }
         }
 
+        Expr::Reflect(receiver, line) => {
+            let receiver = check_expr(receiver, scope, ctx, table)?;
+            check_reflect_receiver(&receiver, table, *line)?;
+            let mut uses = ctx.reflection.get();
+            uses.reflect = true;
+            ctx.reflection.set(uses);
+            TypedExpr::Reflect(Box::new(receiver), *line)
+        }
+        Expr::GetField(field) => {
+            let field = check_reflect_field(field, scope, ctx, table)?;
+            let mut uses = ctx.reflection.get();
+            uses.getfield = true;
+            ctx.reflection.set(uses);
+            TypedExpr::GetField(field)
+        }
         Expr::ReflectConstruct {
             target,
             name,
@@ -329,21 +348,7 @@ pub(super) fn check_reflect_invoke(
     let line = invoke.line;
     check_type_reference(&invoke.target, table, line, "invoke result type")?;
     let receiver = check_expr(&invoke.receiver, scope, ctx, table)?;
-    // A null receiver type-checks like any class reference and aborts at run time.
-    let user_receiver = match receiver.ty() {
-        None => true,
-        Some(Type::Class(class)) => table
-            .get(&class)
-            .is_some_and(|info| info.kind == ClassKind::User),
-        Some(_) => false,
-    };
-    if !user_receiver {
-        return Err(TypeError::new(
-            ErrorCode::EReflectReceiverType,
-            line,
-            "invoke receiver must be a user class reference",
-        ));
-    }
+    check_reflect_receiver(&receiver, table, line)?;
     let name = check_expr(&invoke.name, scope, ctx, table)?;
     if name.ty() != Some(Type::String) {
         return Err(TypeError::new(
@@ -366,6 +371,62 @@ pub(super) fn check_reflect_invoke(
         name: Box::new(name),
         actuals,
         line,
+    })
+}
+
+fn check_reflect_receiver(
+    receiver: &TypedExpr,
+    table: &ClassTable,
+    line: u32,
+) -> Result<(), TypeError> {
+    // A null receiver type-checks like any class reference and aborts at run time.
+    let user_receiver = match receiver.ty() {
+        None => true,
+        Some(Type::Class(class)) => table
+            .get(&class)
+            .is_some_and(|info| info.kind == ClassKind::User),
+        Some(_) => false,
+    };
+    if !user_receiver {
+        return Err(TypeError::new(
+            ErrorCode::EReflectReceiverType,
+            line,
+            "reflection receiver must be a user class reference",
+        ));
+    }
+    Ok(())
+}
+
+/// T-GetField also supplies the shared checks for T-SetField.
+pub(super) fn check_reflect_field(
+    field: &crate::ast::ReflectField,
+    scope: &Scope,
+    ctx: &BodyCtx,
+    table: &ClassTable,
+) -> Result<TypedReflectField, TypeError> {
+    check_type_reference(&field.target, table, field.line, "reflection field type")?;
+    if field.target == Type::Void {
+        return Err(TypeError::new(
+            ErrorCode::EReflectTargetType,
+            field.line,
+            "getfield and setfield cannot request void",
+        ));
+    }
+    let receiver = check_expr(&field.receiver, scope, ctx, table)?;
+    check_reflect_receiver(&receiver, table, field.line)?;
+    let name = check_expr(&field.name, scope, ctx, table)?;
+    if name.ty() != Some(Type::String) {
+        return Err(TypeError::new(
+            ErrorCode::ETypeMismatch,
+            field.line,
+            "reflective field name must have type String",
+        ));
+    }
+    Ok(TypedReflectField {
+        target: field.target.clone(),
+        receiver: Box::new(receiver),
+        name: Box::new(name),
+        line: field.line,
     })
 }
 

@@ -21,7 +21,9 @@ impl Function<'_, '_> {
                 } => self.p17_assign(target, binding, value),
                 TypedStmt::Empty(_) => self.p18_empty(),
                 TypedStmt::CallStmt(call) => self.p19_call_statement(call),
-                TypedStmt::Invoke(_) => unreachable!("reflection rejected before WASM lowering"),
+                TypedStmt::Invoke(_) | TypedStmt::SetField(..) => {
+                    unreachable!("reflection rejected before WASM lowering")
+                }
             }
         }
     }

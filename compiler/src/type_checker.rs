@@ -6,6 +6,7 @@ mod declarations;
 mod entry_point;
 mod errors;
 mod inheritance;
+mod reflect_info;
 mod typed_ast;
 
 pub use class_table::{ClassInfo, ClassTable, ConstructorSig, FieldInfo, MethodEntry, MethodSig};
@@ -24,7 +25,8 @@ use inheritance::resolve_inheritance;
 
 pub fn check_program(program: Program) -> Result<(TypedProgram, ClassTable), TypeError> {
     reject_reserved_class_names(&program)?;
-    let program = crate::add_io_classes::add_io_classes(program);
+    let mut program = crate::add_io_classes::add_io_classes(program);
+    reflect_info::inject(&mut program);
     let mut table = gather_declarations(&program)?;
     resolve_inheritance(&mut table)?;
     check_entry_point(&table)?;

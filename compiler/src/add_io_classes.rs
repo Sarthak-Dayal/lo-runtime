@@ -103,7 +103,9 @@ mod tests {
     fn io_op(m: &MethodDecl) -> &IoOp {
         match &m.body {
             MethodBody::Io(op) => op,
-            MethodBody::UserDefined(_) => panic!("{} body is not Io", m.method_name),
+            MethodBody::UserDefined(_) | MethodBody::ReflectQuery => {
+                panic!("{} body is not Io", m.method_name)
+            }
         }
     }
 

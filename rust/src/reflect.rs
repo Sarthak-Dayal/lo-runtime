@@ -9,7 +9,7 @@ use crate::abort::runtime_abort;
 use crate::alloc::lo_alloc;
 use crate::cast::descriptor_is_subtype;
 use crate::descriptors::LO_EMPTY_STRING;
-use crate::exit_codes::EXIT_REFLECT;
+use crate::exit_codes::{EXIT_NULL_DISPATCH, EXIT_REFLECT};
 use crate::gc::lo_gc_write_barrier;
 use crate::object::{ClassDescriptor, Object};
 use crate::string_ops;
@@ -102,7 +102,6 @@ const _: () = {
 };
 
 enum Failure {
-    NullReceiver,
     UnknownClass,
     UnknownMethod,
     TypeMismatch,
@@ -113,7 +112,6 @@ enum Failure {
 #[cold]
 fn abort(failure: Failure) -> ! {
     let msg = match failure {
-        Failure::NullReceiver => "lo_reflect: null receiver",
         Failure::UnknownClass => "lo_reflect: unknown class",
         Failure::UnknownMethod => "lo_reflect: unknown method",
         Failure::TypeMismatch => "lo_reflect: type mismatch",
@@ -241,7 +239,8 @@ pub(crate) unsafe extern "C" fn lo_reflect_method(
     argc: i32,
 ) -> *const *const c_void {
     if receiver.is_null() {
-        abort(Failure::NullReceiver);
+        // Like ordinary method dispatch, but only after all operands were evaluated.
+        runtime_abort("lo_reflect: null receiver", EXIT_NULL_DISPATCH);
     }
     let class = (*receiver).class_descriptor;
     let meta = &*class_entries(table)

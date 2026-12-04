@@ -403,7 +403,9 @@ class's vtable holds for the slot, so the runtime never reads the vtable.
   code-pointer cell. The compiler loads that cell and calls it with the
   receiver followed by the arguments. The helper does not allocate.
 - The native helpers take a 32-bit argument count. Validation failures exit
-  with status 140. This branch uses the reasons `null receiver`,
+  with status 140, except a null `invoke` receiver, which exits 102 after all
+  operands have been evaluated. Diagnostics keep the `lo_reflect: ` prefix,
+  including `lo_reflect: null receiver`. This branch also uses the reasons
   `unknown class`, `unknown method`, `type mismatch`, `arity mismatch`, and
   `argument type mismatch` after the `lo_reflect: ` prefix.
 

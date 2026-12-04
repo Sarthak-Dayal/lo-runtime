@@ -28,7 +28,7 @@ fn lower_method(
 ) -> Result<FunctionIr, String> {
     let locals = match &method.body {
         TypedMethodBody::UserDefined { locals, .. } => locals.as_slice(),
-        TypedMethodBody::Io(_) => &[],
+        TypedMethodBody::Io(_) | TypedMethodBody::ReflectQuery => &[],
     };
     let symbol = ctx.symbol(&symbols::method(class, &method.method_name))?;
     let mut builder = Builder::new(
@@ -42,6 +42,12 @@ fn lower_method(
     match &method.body {
         TypedMethodBody::UserDefined { stmts, .. } => builder.statements(stmts)?,
         TypedMethodBody::Io(op) => builder.io_wrapper(op, method.line)?,
+        TypedMethodBody::ReflectQuery => {
+            return Err(
+                "[E_REFLECT_UNIMPLEMENTED] ReflectInfo query lowering is not implemented yet"
+                    .into(),
+            )
+        }
     }
     builder.complete(&method.return_type, method.line, method.end_line)
 }
@@ -361,6 +367,11 @@ impl<'ctx, 'ast> Builder<'ctx, 'ast> {
                 TypedStmt::CallStmt(call) => {
                     self.method_call(call)?;
                 }
+                TypedStmt::SetField(..) => {
+                    return Err(
+                        "[E_REFLECT_UNIMPLEMENTED] setfield lowering is not implemented yet".into(),
+                    )
+                }
                 TypedStmt::Invoke(invoke) => {
                     self.reflect_invoke(invoke)?;
                 }
@@ -507,6 +518,10 @@ impl<'ctx, 'ast> Builder<'ctx, 'ast> {
                 let args = self.actuals(actuals)?;
                 self.allocate(class, args, *line)?
             }
+            TypedExpr::Reflect(..) | TypedExpr::GetField(_) => return Err(
+                "[E_REFLECT_UNIMPLEMENTED] reflection expression lowering is not implemented yet"
+                    .into(),
+            ),
             TypedExpr::ReflectConstruct {
                 class,
                 name,

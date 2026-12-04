@@ -176,6 +176,9 @@ impl<'m, 'a> Function<'m, 'a> {
         f.ins("# P7: method");
         match &method.body {
             TypedMethodBody::UserDefined { stmts, .. } => f.p12_block(stmts),
+            TypedMethodBody::ReflectQuery => {
+                unreachable!("reflection rejected before WASM lowering")
+            }
             TypedMethodBody::Io(op) => f.io_wrapper(op, &method.return_type),
         }
         f.finish()
@@ -230,7 +233,10 @@ impl<'m, 'a> Function<'m, 'a> {
         for (slot, name) in ["in", "out", "err"].iter().enumerate() {
             f.ins(format!("i32.const lo_binding_{name}"));
             f.get(f.frame);
-            f.ins(format!("i32.const {}", FRAME_ROOTS_OFFSET + ROOT_SLOT_SIZE * slot));
+            f.ins(format!(
+                "i32.const {}",
+                FRAME_ROOTS_OFFSET + ROOT_SLOT_SIZE * slot
+            ));
             f.ins("i32.add");
             f.ins("i32.store 0");
             let class = if *name == "in" { "Input" } else { "Output" };
@@ -382,7 +388,9 @@ impl<'m, 'a> Function<'m, 'a> {
         self.ins(format!(
             "i32.load {CLASS_DESCRIPTOR_OFFSET} # Object.class_descriptor"
         ));
-        self.ins(format!("i32.load {VTABLE_ADDRESS_OFFSET} # ClassDescriptor.vtable"));
+        self.ins(format!(
+            "i32.load {VTABLE_ADDRESS_OFFSET} # ClassDescriptor.vtable"
+        ));
         self.ins(format!("i32.load {}", slot * VTABLE_ENTRY_SIZE));
         self.set(index);
         let args: Vec<_> = std::iter::once(receiver)
