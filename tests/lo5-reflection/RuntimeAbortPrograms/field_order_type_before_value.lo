@@ -1,0 +1,11 @@
+// A requested-type mismatch is reported before the value check.
+// expected exit code: 140
+class Serial () { }
+class Node extends Serial (Node next;) [ Node() { super(); } ] { }
+class Other () { }
+class Main () {
+    int main() {
+        setfield(Other, allocate(Node, "Node"), "next", new Other());
+        return 0;
+    }
+}

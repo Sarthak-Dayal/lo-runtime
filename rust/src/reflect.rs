@@ -302,7 +302,10 @@ pub(crate) unsafe extern "C" fn lo_reflect_class(
 
 /// Checks 2 and 3: a field with this name exists, and its declared type is the
 /// requested one (equal tags, or for a class, the requested class or a subclass).
-fn find_field<'a>(
+///
+/// # Safety
+/// Each field's name and tag must be valid compiler-emitted data.
+unsafe fn find_field<'a>(
     fields: &'a [FieldMeta],
     name: &[u8],
     wanted: TypeTag,
@@ -310,12 +313,13 @@ fn find_field<'a>(
     // Field names are unique along a class chain (no field shadowing in LO).
     let field = fields
         .iter()
-        .find(|field| name == unsafe { records(field.name, field.name_len) })
+        .find(|field| name == records(field.name, field.name_len))
         .ok_or(Failure::UnknownField)?;
-    if !unsafe { compatible(field.tag, wanted) } {
-        return Err(Failure::TypeMismatch);
+    if compatible(field.tag, wanted) {
+        Ok(field)
+    } else {
+        Err(Failure::TypeMismatch)
     }
-    Ok(field)
 }
 
 /// Check 4 for a reference field: the value is null or its runtime class is
@@ -325,7 +329,7 @@ unsafe fn check_value(field: &FieldMeta, value: *const Object) -> Result<(), Fai
     if field.tag.addr() < FIRST_CLASS_TAG || value.is_null() {
         return Ok(());
     }
-    if compatible((*value).class_descriptor, field.tag) {
+    if descriptor_is_subtype((*value).class_descriptor, field.tag) {
         Ok(())
     } else {
         Err(Failure::ValueTypeMismatch)
@@ -365,6 +369,7 @@ unsafe fn field_or_abort(
     resolve_field(table, receiver, name, wanted).unwrap_or_else(|failure| abort(failure))
 }
 
+/// Address of `field`'s slot inside `receiver`.
 unsafe fn slot<T>(receiver: *const Object, field: &FieldMeta) -> *mut T {
     receiver
         .cast_mut()
@@ -664,6 +669,15 @@ mod tests {
         class
     }
 
+    fn find<'a>(
+        fields: &'a [FieldMeta],
+        name: &[u8],
+        wanted: TypeTag,
+    ) -> Result<&'a FieldMeta, Failure> {
+        // Safe here: every field above is built from static strings and real tags.
+        unsafe { find_field(fields, name, wanted) }
+    }
+
     #[test]
     fn find_field_matches_by_name_and_exact_primitive_type() {
         let fields = [
@@ -671,23 +685,30 @@ mod tests {
             field("on", 24, BOOL),
             field("label", 32, STRING),
         ];
-        assert_eq!(find_field(&fields, b"count", INT).unwrap().offset, 16);
-        assert_eq!(find_field(&fields, b"on", BOOL).unwrap().offset, 24);
-        assert_eq!(find_field(&fields, b"label", STRING).unwrap().offset, 32);
+        assert_eq!(find(&fields, b"count", INT).unwrap().offset, 16);
+        assert_eq!(find(&fields, b"on", BOOL).unwrap().offset, 24);
+        assert_eq!(find(&fields, b"label", STRING).unwrap().offset, 32);
         assert_eq!(
-            find_field(&fields, b"nope", INT).err(),
+            find(&fields, b"nope", INT).err(),
             Some(Failure::UnknownField)
         );
         assert_eq!(
-            find_field(&fields, b"coun", INT).err(),
+            find(&fields, b"coun", INT).err(),
             Some(Failure::UnknownField)
         );
         assert_eq!(
-            find_field(&fields, b"count", BOOL).err(),
+            find(&fields, b"count", BOOL).err(),
             Some(Failure::TypeMismatch)
         );
         assert_eq!(
-            find_field(&fields, b"label", INT).err(),
+            find(&fields, b"label", INT).err(),
+            Some(Failure::TypeMismatch)
+        );
+        // A String field requested as a class: tag 4 must never be followed as a
+        // descriptor.
+        let c = classes();
+        assert_eq!(
+            find(&fields, b"label", tag(&c.serial)).err(),
             Some(Failure::TypeMismatch)
         );
     }
@@ -696,19 +717,13 @@ mod tests {
     fn find_field_accepts_the_declared_class_or_an_ancestor() {
         let c = classes();
         let fields = [field("count", 16, INT), field("next", 24, tag(&c.node))];
-        assert!(find_field(&fields, b"next", tag(&c.node)).is_ok());
-        assert!(find_field(&fields, b"next", tag(&c.serial)).is_ok());
+        assert!(find(&fields, b"next", tag(&c.node)).is_ok());
+        assert!(find(&fields, b"next", tag(&c.serial)).is_ok());
         let mismatch = Some(Failure::TypeMismatch);
-        assert_eq!(
-            find_field(&fields, b"next", tag(&c.sub_node)).err(),
-            mismatch
-        );
-        assert_eq!(find_field(&fields, b"next", tag(&c.other)).err(), mismatch);
-        assert_eq!(find_field(&fields, b"next", INT).err(), mismatch);
-        assert_eq!(
-            find_field(&fields, b"count", tag(&c.serial)).err(),
-            mismatch
-        );
+        assert_eq!(find(&fields, b"next", tag(&c.sub_node)).err(), mismatch);
+        assert_eq!(find(&fields, b"next", tag(&c.other)).err(), mismatch);
+        assert_eq!(find(&fields, b"next", INT).err(), mismatch);
+        assert_eq!(find(&fields, b"count", tag(&c.serial)).err(), mismatch);
     }
 
     #[test]

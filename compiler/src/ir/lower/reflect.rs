@@ -24,10 +24,11 @@ pub(super) const SETFIELD_HELPERS: [&str; 3] = [
 ];
 
 fn field_helper(helpers: [&'static str; 3], target: &Type) -> Result<&'static str, String> {
+    let [int, bool, reference] = helpers;
     match value_type(target)? {
-        IrType::Int32 => Ok(helpers[0]),
-        IrType::Bool => Ok(helpers[1]),
-        IrType::Ref => Ok(helpers[2]),
+        IrType::Int32 => Ok(int),
+        IrType::Bool => Ok(bool),
+        IrType::Ref => Ok(reference),
         other => Err(format!("IR: field access cannot request {other:?}")),
     }
 }
@@ -215,7 +216,7 @@ impl Builder<'_, '_> {
         let helper = field_helper(GETFIELD_HELPERS, &field.target)?;
         let receiver = self.expression(&field.receiver)?;
         let name = self.expression(&field.name)?;
-        let args = self.field_arguments(field, receiver, name)?;
+        let args = self.field_arguments(&field.target, receiver, name)?;
         self.runtime_value(helper, args, field.line)
     }
 
@@ -230,7 +231,7 @@ impl Builder<'_, '_> {
         let receiver = self.expression(&field.receiver)?;
         let name = self.expression(&field.name)?;
         let value = self.expression(value)?;
-        let mut args = self.field_arguments(field, receiver, name)?;
+        let mut args = self.field_arguments(&field.target, receiver, name)?;
         args.push(value);
         self.runtime(helper, args, field.line)?;
         Ok(())
@@ -238,12 +239,11 @@ impl Builder<'_, '_> {
 
     fn field_arguments(
         &mut self,
-        field: &TypedReflectField,
+        target: &Type,
         receiver: Operand,
         name: Operand,
     ) -> Result<Vec<Operand>, String> {
-        let tags =
-            reflect_metadata::argument_tags(&mut self.ctx.ir, &[Some(field.target.clone())])?;
+        let tags = reflect_metadata::argument_tags(&mut self.ctx.ir, &[Some(target.clone())])?;
         let table = self.ctx.symbol(symbols::REFLECTION_CLASSES)?;
         Ok(vec![
             Operand::Symbol(table),

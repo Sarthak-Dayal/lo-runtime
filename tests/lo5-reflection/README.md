@@ -22,7 +22,8 @@ effects, exit 102), an unknown method, a requested-type mismatch, wrong arity, a
 argument whose static type is not a subtype of the parameter.
 The `field_*` aborts (exit 140) cover a null receiver after the name and value
 are evaluated, an unknown field, primitive and class requested-type
-mismatches, a value whose class does not fit the field, and the check order.
+mismatches, a value whose class does not fit the field, and the check order
+(null receiver, then unknown field, then requested type, then value).
 
 `InvalidPrograms/` checks the static target-type and name-expression rules.
 

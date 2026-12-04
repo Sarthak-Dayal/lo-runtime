@@ -330,7 +330,7 @@ mod tests {
                 crate::layout::NATIVE,
                 crate::ir::DebugMode::default(),
             );
-            assert!(result.is_ok());
+            assert!(result.is_ok(), "{:?}", result.err());
         }
     }
 
