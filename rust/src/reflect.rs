@@ -108,6 +108,7 @@ enum Failure {
     UnknownMethod,
     UnknownField,
     TypeMismatch,
+    ValueTypeMismatch,
     ArityMismatch,
     ArgumentTypeMismatch,
 }
@@ -120,6 +121,7 @@ fn abort(failure: Failure) -> ! {
         Failure::UnknownMethod => "lo_reflect: unknown method",
         Failure::UnknownField => "lo_reflect: unknown field",
         Failure::TypeMismatch => "lo_reflect: type mismatch",
+        Failure::ValueTypeMismatch => "lo_reflect: value type mismatch",
         Failure::ArityMismatch => "lo_reflect: arity mismatch",
         Failure::ArgumentTypeMismatch => "lo_reflect: argument type mismatch",
     };
@@ -316,6 +318,20 @@ fn find_field<'a>(
     Ok(field)
 }
 
+/// Check 4 for a reference field: the value is null or its runtime class is
+/// the field's declared class or a subclass. String fields need no check, since
+/// the type checker already proved the value is a String.
+unsafe fn check_value(field: &FieldMeta, value: *const Object) -> Result<(), Failure> {
+    if field.tag.addr() < FIRST_CLASS_TAG || value.is_null() {
+        return Ok(());
+    }
+    if compatible((*value).class_descriptor, field.tag) {
+        Ok(())
+    } else {
+        Err(Failure::ValueTypeMismatch)
+    }
+}
+
 /// Checks 1 to 3 in the FSD's order. `wanted` is a one-element tag array that
 /// holds the requested type.
 unsafe fn resolve_field(
@@ -400,6 +416,56 @@ pub(crate) unsafe extern "C" fn lo_reflect_getfield_ref(
 ) -> *mut Object {
     let field = field_or_abort(table, receiver, name, wanted);
     *slot::<*mut Object>(receiver, field)
+}
+
+/// `setfield(int, receiver, name, value)`.
+///
+/// # Safety
+/// As for [`lo_reflect_getfield_int`].
+#[no_mangle]
+pub(crate) unsafe extern "C" fn lo_reflect_setfield_int(
+    table: *const ClassTable,
+    receiver: *mut Object,
+    name: *const Object,
+    wanted: *const TypeTag,
+    value: i32,
+) {
+    let field = field_or_abort(table, receiver, name, wanted);
+    *slot::<i32>(receiver, field) = value;
+}
+
+/// `setfield(bool, receiver, name, value)`.
+///
+/// # Safety
+/// As for [`lo_reflect_getfield_int`].
+#[no_mangle]
+pub(crate) unsafe extern "C" fn lo_reflect_setfield_bool(
+    table: *const ClassTable,
+    receiver: *mut Object,
+    name: *const Object,
+    wanted: *const TypeTag,
+    value: bool,
+) {
+    let field = field_or_abort(table, receiver, name, wanted);
+    *slot::<i32>(receiver, field) = i32::from(value);
+}
+
+/// `setfield(T, receiver, name, value)` for a String or class T. The store goes
+/// through the write barrier only after every check passes.
+///
+/// # Safety
+/// As for [`lo_reflect_getfield_int`]; `value` is null or a live object.
+#[no_mangle]
+pub(crate) unsafe extern "C" fn lo_reflect_setfield_ref(
+    table: *const ClassTable,
+    receiver: *mut Object,
+    name: *const Object,
+    wanted: *const TypeTag,
+    value: *mut Object,
+) {
+    let field = field_or_abort(table, receiver, name, wanted);
+    check_value(field, value).unwrap_or_else(|failure| abort(failure));
+    lo_gc_write_barrier(receiver, field.offset, value);
 }
 
 // Query helpers only borrow immutable, static metadata. A String result may
@@ -643,6 +709,23 @@ mod tests {
             find_field(&fields, b"count", tag(&c.serial)).err(),
             mismatch
         );
+    }
+
+    #[test]
+    fn check_value_requires_null_or_a_subclass_of_the_declared_class() {
+        let c = classes();
+        let next = field("next", 24, tag(&c.node));
+        unsafe {
+            assert!(check_value(&next, core::ptr::null()).is_ok());
+            assert!(check_value(&next, &object(&c.node)).is_ok());
+            assert!(check_value(&next, &object(&c.sub_node)).is_ok());
+            let mismatch = Err(Failure::ValueTypeMismatch);
+            assert_eq!(check_value(&next, &object(&c.serial)), mismatch);
+            assert_eq!(check_value(&next, &object(&c.other)), mismatch);
+            // A String field is never checked: the type checker already proved it.
+            let label = field("label", 32, STRING);
+            assert!(check_value(&label, &object(&c.other)).is_ok());
+        }
     }
 
     #[test]
