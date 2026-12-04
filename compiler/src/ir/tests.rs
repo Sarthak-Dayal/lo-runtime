@@ -1766,7 +1766,7 @@ fn direct_calls(program: &ProgramIr, symbol: &str) -> Vec<String> {
 }
 
 #[test]
-fn getfield_lowers_to_one_typed_helper_call_each() {
+fn getfield_and_setfield_lower_to_one_typed_helper_call_each() {
     let p = lowered(
         "class Node (int count; bool on; String label; Node next;) { }
         class Main () { int main() {
@@ -1776,6 +1776,10 @@ fn getfield_lowers_to_one_typed_helper_call_each() {
             b = getfield(bool, o, \"on\");
             s = getfield(String, o, \"label\");
             n = getfield(Node, o, \"next\");
+            setfield(int, o, \"count\", 2);
+            setfield(bool, o, \"on\", false);
+            setfield(String, o, \"label\", \"y\");
+            setfield(Node, o, \"next\", o);
             return c;
         } }",
         DebugMode::Off,
@@ -1787,18 +1791,30 @@ fn getfield_lowers_to_one_typed_helper_call_each() {
             "lo_reflect_getfield_bool",
             "lo_reflect_getfield_ref",
             "lo_reflect_getfield_ref",
+            "lo_reflect_setfield_int",
+            "lo_reflect_setfield_bool",
+            "lo_reflect_setfield_ref",
+            "lo_reflect_setfield_ref",
         ]
     );
 }
 
 #[test]
-fn getfield_helpers_are_declared_only_when_used() {
+fn field_helpers_are_declared_only_for_the_forms_a_program_uses() {
     let get_only = lowered(
         "class Box (int count;) { }
         class Main () { int main() { return getfield(int, new Box(1), \"count\"); } }",
         DebugMode::Off,
     );
     assert!(get_only.find_symbol("lo_reflect_getfield_int").is_some());
+    assert!(get_only.find_symbol("lo_reflect_setfield_int").is_none());
+    let set_only = lowered(
+        "class Box (int count;) { }
+        class Main () { int main() { setfield(int, new Box(1), \"count\", 2); return 0; } }",
+        DebugMode::Off,
+    );
+    assert!(set_only.find_symbol("lo_reflect_setfield_int").is_some());
+    assert!(set_only.find_symbol("lo_reflect_getfield_int").is_none());
     let plain = lowered("class Main () { int main() { return 0; } }", DebugMode::Off);
     assert!(plain.find_symbol("lo_reflect_getfield_int").is_none());
 }

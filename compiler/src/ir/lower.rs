@@ -361,10 +361,8 @@ impl<'ctx, 'ast> Builder<'ctx, 'ast> {
                 TypedStmt::CallStmt(call) => {
                     self.method_call(call)?;
                 }
-                TypedStmt::SetField(..) => {
-                    return Err(
-                        "[E_REFLECT_UNIMPLEMENTED] setfield lowering is not implemented yet".into(),
-                    )
+                TypedStmt::SetField(field, value) => {
+                    self.reflect_setfield(field, value)?;
                 }
                 TypedStmt::Invoke(invoke) => {
                     self.reflect_invoke(invoke)?;

@@ -7,7 +7,7 @@ use crate::layout::{class_layout, ClassLayout, Target};
 use crate::symbols;
 use crate::type_checker::{ClassKind, ClassTable, TypedProgram};
 
-use super::reflect::{lower_construct, GETFIELD_HELPERS};
+use super::reflect::{lower_construct, GETFIELD_HELPERS, SETFIELD_HELPERS};
 use super::{lower_constructor, lower_method, lower_startup};
 use crate::ir::*;
 
@@ -131,6 +131,11 @@ impl<'a> Context<'a> {
         }
         if program.reflection.getfield {
             for helper in GETFIELD_HELPERS {
+                self.ir.runtime_function(helper)?;
+            }
+        }
+        if program.reflection.setfield {
+            for helper in SETFIELD_HELPERS {
                 self.ir.runtime_function(helper)?;
             }
         }

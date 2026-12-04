@@ -10,12 +10,17 @@ use crate::type_checker::{TypedConstructor, TypedExpr, TypedReflectField, TypedR
 
 use super::{byte_length, value_type, Builder, Context};
 
-/// getfield helpers, indexed by the requested type's IR kind:
+/// getfield and setfield helpers, indexed by the requested type's IR kind:
 /// Int32, Bool, then Ref (String or class).
 pub(super) const GETFIELD_HELPERS: [&str; 3] = [
     "lo_reflect_getfield_int",
     "lo_reflect_getfield_bool",
     "lo_reflect_getfield_ref",
+];
+pub(super) const SETFIELD_HELPERS: [&str; 3] = [
+    "lo_reflect_setfield_int",
+    "lo_reflect_setfield_bool",
+    "lo_reflect_setfield_ref",
 ];
 
 fn field_helper(helpers: [&'static str; 3], target: &Type) -> Result<&'static str, String> {
@@ -212,6 +217,23 @@ impl Builder<'_, '_> {
         let name = self.expression(&field.name)?;
         let args = self.field_arguments(field, receiver, name)?;
         self.runtime_value(helper, args, field.line)
+    }
+
+    /// Receiver, name and value, then a call to the typed helper, which
+    /// validates, checks the value's class and writes through the barrier.
+    pub(super) fn reflect_setfield(
+        &mut self,
+        field: &TypedReflectField,
+        value: &TypedExpr,
+    ) -> Result<(), String> {
+        let helper = field_helper(SETFIELD_HELPERS, &field.target)?;
+        let receiver = self.expression(&field.receiver)?;
+        let name = self.expression(&field.name)?;
+        let value = self.expression(value)?;
+        let mut args = self.field_arguments(field, receiver, name)?;
+        args.push(value);
+        self.runtime(helper, args, field.line)?;
+        Ok(())
     }
 
     fn field_arguments(
