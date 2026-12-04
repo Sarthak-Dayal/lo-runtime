@@ -1,0 +1,9 @@
+// An unknown field name is reported before a requested-type mismatch.
+// expected exit code: 140
+class Box (int count;) { }
+class Main () {
+    int main() {
+        out.print_bool(getfield(bool, new Box(1), "nope"));
+        return 0;
+    }
+}

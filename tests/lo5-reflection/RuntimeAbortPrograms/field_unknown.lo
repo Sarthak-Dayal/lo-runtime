@@ -1,0 +1,3 @@
+// expected exit code: 140
+class Box (int count;) { }
+class Main () { int main() { return getfield(int, new Box(1), "nope"); } }

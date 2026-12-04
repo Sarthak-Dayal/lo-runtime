@@ -1,0 +1,18 @@
+// getfield evaluates the name before rejecting a null receiver.
+// expected exit code: 140
+
+class Box (int count;) { }
+
+class Main () {
+    String name() {
+        out.print_string("name");
+        out.println();
+        return "count";
+    }
+
+    int main() {
+        Box b;
+        b = null;
+        return getfield(int, b, this.name());
+    }
+}
