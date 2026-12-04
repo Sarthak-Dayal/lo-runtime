@@ -101,9 +101,12 @@ const _: () = {
     assert!(offset_of!(CtorMeta, construct) == 16);
 };
 
+#[derive(Debug, PartialEq)]
 enum Failure {
+    NullReceiver,
     UnknownClass,
     UnknownMethod,
+    UnknownField,
     TypeMismatch,
     ArityMismatch,
     ArgumentTypeMismatch,
@@ -112,8 +115,10 @@ enum Failure {
 #[cold]
 fn abort(failure: Failure) -> ! {
     let msg = match failure {
+        Failure::NullReceiver => "lo_reflect: null receiver",
         Failure::UnknownClass => "lo_reflect: unknown class",
         Failure::UnknownMethod => "lo_reflect: unknown method",
+        Failure::UnknownField => "lo_reflect: unknown field",
         Failure::TypeMismatch => "lo_reflect: type mismatch",
         Failure::ArityMismatch => "lo_reflect: arity mismatch",
         Failure::ArgumentTypeMismatch => "lo_reflect: argument type mismatch",
@@ -289,6 +294,114 @@ pub(crate) unsafe extern "C" fn lo_reflect_class(
         .unwrap_or_else(|| abort(Failure::UnknownClass))
 }
 
+// getfield/setfield. The checks return a Failure instead of aborting so unit
+// tests can see them; only the exported helpers abort. None of this
+// allocates, so no collection can move the receiver, name or value mid-call.
+
+/// Checks 2 and 3: a field with this name exists, and its declared type is the
+/// requested one (equal tags, or for a class, the requested class or a subclass).
+fn find_field<'a>(
+    fields: &'a [FieldMeta],
+    name: &[u8],
+    wanted: TypeTag,
+) -> Result<&'a FieldMeta, Failure> {
+    // Field names are unique along a class chain (no field shadowing in LO).
+    let field = fields
+        .iter()
+        .find(|field| name == unsafe { records(field.name, field.name_len) })
+        .ok_or(Failure::UnknownField)?;
+    if !unsafe { compatible(field.tag, wanted) } {
+        return Err(Failure::TypeMismatch);
+    }
+    Ok(field)
+}
+
+/// Checks 1 to 3 in the FSD's order. `wanted` is a one-element tag array that
+/// holds the requested type.
+unsafe fn resolve_field(
+    table: *const ClassTable,
+    receiver: *const Object,
+    name: *const Object,
+    wanted: *const TypeTag,
+) -> Result<&'static FieldMeta, Failure> {
+    if receiver.is_null() {
+        return Err(Failure::NullReceiver);
+    }
+    let class = (*receiver).class_descriptor;
+    let meta = &*class_entries(table)
+        .iter()
+        .find(|entry| core::ptr::eq(entry.descriptor, class))
+        .ok_or(Failure::UnknownClass)?
+        .meta;
+    find_field(
+        records(meta.fields, meta.field_count),
+        string_ops::bytes(name),
+        *wanted,
+    )
+}
+
+unsafe fn field_or_abort(
+    table: *const ClassTable,
+    receiver: *const Object,
+    name: *const Object,
+    wanted: *const TypeTag,
+) -> &'static FieldMeta {
+    resolve_field(table, receiver, name, wanted).unwrap_or_else(|failure| abort(failure))
+}
+
+unsafe fn slot<T>(receiver: *const Object, field: &FieldMeta) -> *mut T {
+    receiver
+        .cast_mut()
+        .byte_add(field.offset as usize)
+        .cast::<T>()
+}
+
+/// `getfield(int, receiver, name)`.
+///
+/// # Safety
+/// `table` and `wanted` are compiler-emitted static data, `receiver` is null or
+/// a live user object, and `name` is a live String.
+#[no_mangle]
+pub(crate) unsafe extern "C" fn lo_reflect_getfield_int(
+    table: *const ClassTable,
+    receiver: *const Object,
+    name: *const Object,
+    wanted: *const TypeTag,
+) -> i32 {
+    let field = field_or_abort(table, receiver, name, wanted);
+    *slot::<i32>(receiver, field)
+}
+
+/// `getfield(bool, receiver, name)`. Bools are stored as 32-bit 0 or 1.
+///
+/// # Safety
+/// As for [`lo_reflect_getfield_int`].
+#[no_mangle]
+pub(crate) unsafe extern "C" fn lo_reflect_getfield_bool(
+    table: *const ClassTable,
+    receiver: *const Object,
+    name: *const Object,
+    wanted: *const TypeTag,
+) -> bool {
+    let field = field_or_abort(table, receiver, name, wanted);
+    *slot::<i32>(receiver, field) != 0
+}
+
+/// `getfield(T, receiver, name)` for a String or class T.
+///
+/// # Safety
+/// As for [`lo_reflect_getfield_int`].
+#[no_mangle]
+pub(crate) unsafe extern "C" fn lo_reflect_getfield_ref(
+    table: *const ClassTable,
+    receiver: *const Object,
+    name: *const Object,
+    wanted: *const TypeTag,
+) -> *mut Object {
+    let field = field_or_abort(table, receiver, name, wanted);
+    *slot::<*mut Object>(receiver, field)
+}
+
 // Query helpers only borrow immutable, static metadata. A String result may
 // allocate and collect, but no managed input pointer survives that allocation.
 unsafe fn descriptor_name(descriptor: *const ClassDescriptor) -> *mut Object {
@@ -417,4 +530,136 @@ pub(crate) unsafe extern "C" fn lo_reflect_method_param_type(
 ) -> *mut Object {
     let method = method(meta, i);
     type_name(*indexed(records(method.param_tags, method.arity), j))
+}
+
+#[cfg(test)]
+mod tests {
+    //! getfield/setfield checks over hand-built metadata. These call the
+    //! Result-returning checks directly, since the exported helpers abort.
+
+    use super::*;
+
+    const INT: TypeTag = 2 as TypeTag;
+    const BOOL: TypeTag = 3 as TypeTag;
+    const STRING: TypeTag = STRING_TAG as TypeTag;
+
+    fn class(name: &'static str, parent: *const ClassDescriptor) -> ClassDescriptor {
+        ClassDescriptor {
+            name: name.as_ptr(),
+            name_len: name.len() as u32,
+            parent,
+            instance_size: 0,
+            pointer_offsets: core::ptr::null(),
+            pointer_count: 0,
+            vtable_size: 0,
+            vtable: core::ptr::null(),
+        }
+    }
+
+    fn field(name: &'static str, offset: u32, tag: TypeTag) -> FieldMeta {
+        FieldMeta {
+            name: name.as_ptr(),
+            name_len: name.len() as u32,
+            offset,
+            tag,
+        }
+    }
+
+    fn object(class: &ClassDescriptor) -> Object {
+        Object {
+            class_descriptor: class,
+            gc_bits: 0,
+            flags: 0,
+        }
+    }
+
+    /// `Serial <- Node <- SubNode`, and an unrelated `Other`.
+    struct Classes {
+        serial: Box<ClassDescriptor>,
+        node: Box<ClassDescriptor>,
+        sub_node: Box<ClassDescriptor>,
+        other: Box<ClassDescriptor>,
+    }
+
+    fn classes() -> Classes {
+        let serial = Box::new(class("Serial", core::ptr::null()));
+        let node = Box::new(class("Node", &*serial));
+        let sub_node = Box::new(class("SubNode", &*node));
+        let other = Box::new(class("Other", core::ptr::null()));
+        Classes {
+            serial,
+            node,
+            sub_node,
+            other,
+        }
+    }
+
+    fn tag(class: &ClassDescriptor) -> TypeTag {
+        class
+    }
+
+    #[test]
+    fn find_field_matches_by_name_and_exact_primitive_type() {
+        let fields = [
+            field("count", 16, INT),
+            field("on", 24, BOOL),
+            field("label", 32, STRING),
+        ];
+        assert_eq!(find_field(&fields, b"count", INT).unwrap().offset, 16);
+        assert_eq!(find_field(&fields, b"on", BOOL).unwrap().offset, 24);
+        assert_eq!(find_field(&fields, b"label", STRING).unwrap().offset, 32);
+        assert_eq!(
+            find_field(&fields, b"nope", INT).err(),
+            Some(Failure::UnknownField)
+        );
+        assert_eq!(
+            find_field(&fields, b"coun", INT).err(),
+            Some(Failure::UnknownField)
+        );
+        assert_eq!(
+            find_field(&fields, b"count", BOOL).err(),
+            Some(Failure::TypeMismatch)
+        );
+        assert_eq!(
+            find_field(&fields, b"label", INT).err(),
+            Some(Failure::TypeMismatch)
+        );
+    }
+
+    #[test]
+    fn find_field_accepts_the_declared_class_or_an_ancestor() {
+        let c = classes();
+        let fields = [field("count", 16, INT), field("next", 24, tag(&c.node))];
+        assert!(find_field(&fields, b"next", tag(&c.node)).is_ok());
+        assert!(find_field(&fields, b"next", tag(&c.serial)).is_ok());
+        let mismatch = Some(Failure::TypeMismatch);
+        assert_eq!(
+            find_field(&fields, b"next", tag(&c.sub_node)).err(),
+            mismatch
+        );
+        assert_eq!(find_field(&fields, b"next", tag(&c.other)).err(), mismatch);
+        assert_eq!(find_field(&fields, b"next", INT).err(), mismatch);
+        assert_eq!(
+            find_field(&fields, b"count", tag(&c.serial)).err(),
+            mismatch
+        );
+    }
+
+    #[test]
+    fn resolve_field_checks_the_receiver_before_anything_else() {
+        let c = classes();
+        let empty = ClassTable {
+            count: 0,
+            reserved: 0,
+            entries: [],
+        };
+        unsafe {
+            // Neither the table nor the name is read for a null receiver.
+            let result = resolve_field(&empty, core::ptr::null(), core::ptr::null(), &INT);
+            assert_eq!(result.err(), Some(Failure::NullReceiver));
+            // A class missing from the table is reported before the name is read.
+            let result = resolve_field(&empty, &object(&c.node), core::ptr::null(), &INT);
+            assert_eq!(result.err(), Some(Failure::UnknownClass));
+        }
+    }
 }
