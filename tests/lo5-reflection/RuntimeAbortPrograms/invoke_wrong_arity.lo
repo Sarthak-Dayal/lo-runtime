@@ -1,0 +1,14 @@
+// The method exists and returns int, but takes one argument, not two.
+// expected exit code: 140
+
+class Target () {
+    int run(int a) { out.print_string("body ran"); return a; }
+}
+
+class Main () {
+    int main() {
+        Target t;
+        t = new Target();
+        return invoke(int, t, "run", 1, 2);
+    }
+}

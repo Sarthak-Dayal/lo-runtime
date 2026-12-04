@@ -181,6 +181,7 @@ impl<'a> Lexer<'a> {
             "new" => TokenKind::KwNew,
             "allocate" => TokenKind::KwAllocate,
             "new_instance" => TokenKind::KwNewInstance,
+            "invoke" => TokenKind::KwInvoke,
             "return" => TokenKind::KwReturn,
             "if" => TokenKind::KwIf,
             "else" => TokenKind::KwElse,
@@ -416,7 +417,7 @@ mod tests {
     #[test]
     fn all_keywords_recognized() {
         let src = "int bool String void class extends this super null new \
-                    return if else while break true false instanceof allocate new_instance";
+                    return if else while break true false instanceof allocate new_instance invoke";
         assert_eq!(
             kinds(src),
             vec![
@@ -440,6 +441,7 @@ mod tests {
                 KwInstanceof,
                 KwAllocate,
                 KwNewInstance,
+                KwInvoke,
                 Eof,
             ]
         );

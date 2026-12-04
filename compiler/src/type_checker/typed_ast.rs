@@ -26,11 +26,12 @@ pub struct TypedProgram {
 pub struct ReflectionUses {
     pub allocate: bool,
     pub new_instance: bool,
+    pub invoke: bool,
 }
 
 impl ReflectionUses {
     pub fn any(self) -> bool {
-        self.allocate || self.new_instance
+        self.allocate || self.new_instance || self.invoke
     }
 }
 
@@ -126,6 +127,18 @@ pub enum TypedStmt {
     Empty(u32),
     /// No `line`: `TypedMethodCall` already carries one.
     CallStmt(TypedMethodCall),
+    /// P59: a void reflective call.
+    Invoke(TypedReflectInvoke),
+}
+
+/// P56 and P59. `target` is the requested return type (void only for P59);
+/// the argument types the runtime validates come from each actual's `ty()`.
+pub struct TypedReflectInvoke {
+    pub target: Type,
+    pub receiver: Box<TypedExpr>,
+    pub name: Box<TypedExpr>,
+    pub actuals: Vec<TypedExpr>,
+    pub line: u32,
 }
 
 impl TypedStmt {
@@ -139,6 +152,7 @@ impl TypedStmt {
             | TypedStmt::Break(line)
             | TypedStmt::Empty(line) => *line,
             TypedStmt::CallStmt(call) => call.line,
+            TypedStmt::Invoke(invoke) => invoke.line,
         }
     }
 }
@@ -202,6 +216,8 @@ pub enum TypedExpr {
     },
     /// No `line`: `TypedMethodCall` already carries one.
     Call(TypedMethodCall),
+    /// P56: a non-void reflective call.
+    ReflectInvoke(TypedReflectInvoke),
     /// `ty: None` iff both branches are `null` — like `TypedExpr::Null`, no
     /// type of its own; the surrounding context (assignment target, cast,
     /// enclosing ternary) resolves it.
@@ -252,6 +268,7 @@ impl TypedExpr {
             | TypedExpr::ReflectConstruct { class, .. } => Some(Type::Class(class.clone())),
             TypedExpr::Var { binding, .. } => Some(binding.ty().clone()),
             TypedExpr::Call(call) => Some(call.return_type.clone()),
+            TypedExpr::ReflectInvoke(invoke) => Some(invoke.target.clone()),
             TypedExpr::Ternary { ty: Some(ty), .. }
             | TypedExpr::Binop { ty, .. }
             | TypedExpr::Unop { ty, .. } => Some(ty.clone()),

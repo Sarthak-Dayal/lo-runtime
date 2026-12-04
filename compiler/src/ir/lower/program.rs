@@ -121,14 +121,18 @@ impl<'a> Context<'a> {
         if program.reflection.new_instance {
             self.ir.runtime_function("lo_reflect_constructor")?;
         }
+        if program.reflection.invoke {
+            self.ir.runtime_function("lo_reflect_method")?;
+        }
         if program.reflection.any() {
             reflect_metadata::define(
                 &mut self.ir,
                 self.classes,
                 &self.layouts,
-                program.reflection.new_instance,
+                program.reflection,
             )?;
         }
+
         let startup = self
             .ir
             .declare_callable("lo_entry", vec![], Some(IrType::Int32))?;

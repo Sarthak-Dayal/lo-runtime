@@ -1,0 +1,9 @@
+// A method name expression must have type String.
+// expected compile error: E_TYPE_MISMATCH
+
+class Main () {
+    int run() { return 1; }
+    int main() {
+        return invoke(int, this, 3);
+    }
+}

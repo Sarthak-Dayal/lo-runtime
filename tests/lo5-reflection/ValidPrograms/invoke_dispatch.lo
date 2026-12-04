@@ -1,0 +1,55 @@
+// Dynamic dispatch, inherited methods, every return kind and the void form.
+// main method return value: 0
+
+class Shape (int size;) {
+    int area(int scale) { return (size * scale); }
+    String label() { return "shape"; }
+    bool big() { return (size > 10); }
+    Shape self() { return this; }
+    void show(String prefix) {
+        out.print_string(prefix);
+        out.print_string(this.label());
+        out.println();
+    }
+    int bump(Shape other, int extra) {
+        if ((other = null)) { return extra; } else { return (other.area(1) + extra); }
+    }
+}
+
+class Circle extends Shape (int radius;) [
+    Circle(int r) {
+        super(r);
+        radius = r;
+    }
+] {
+    int area(int scale) { return (((3 * radius) * radius) * scale); }
+    String label() { return "circle"; }
+    int twice() { return invoke(int, this, "area", 2); }
+}
+
+class Main () {
+    int main() {
+        Shape s;
+        Circle c;
+        String name;
+        c = new Circle(2);
+        s = c;
+        name = ("ar" + "ea");
+        out.print_int(invoke(int, s, name, 1));
+        out.println();
+        out.print_string(invoke(String, s, "label"));
+        out.println();
+        out.print_bool(invoke(bool, s, "big"));
+        out.println();
+        out.print_bool((invoke(Shape, s, "self") = s));
+        out.println();
+        invoke(void, s, "show", "dynamic ");
+        out.print_int(invoke(int, s, "bump", c, 5));
+        out.println();
+        out.print_int(invoke(int, s, "bump", null, 7));
+        out.println();
+        out.print_int(invoke(int, c, "twice"));
+        out.println();
+        return 0;
+    }
+}

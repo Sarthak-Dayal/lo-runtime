@@ -372,13 +372,19 @@ includes `Main` and excludes the preamble I/O classes.
 | Class table | `u32 count` at 0, four reserved bytes, inline descriptor/metadata pointer pairs at 8 |
 | Class metadata | Descriptor at 0, field and method counts at 8 and 12, field and method pointers at 16 and 24, constructor count at 32, constructor pointer at 40 |
 | Field record | Name pointer at 0, name length at 8, byte offset at 12, type tag at 16 |
+| Method record | Name pointer at 0, name length at 8, arity at 12, return type tag at 16, parameter tag array at 24, code pointer at 32 |
 | Constructor record | Arity at 0, parameter tag array at 8, construction code pointer at 16 |
 
 Counts and offsets are `u32`. Non-relocatable type tags are one word, with
 `void` = 1, `int` = 2, `bool` = 3, `String` = 4, and `null` = 5.
 A class type tag is its aligned descriptor address. Empty metadata arrays
-have zero count and a null pointer. The method count and pointer are reserved
-for the method metadata work in this slice.
+have zero count and a null pointer. Each kind of record is emitted only when
+the program uses the form that needs it: method records for `invoke`,
+constructor records for `new_instance`; otherwise the count is zero.
+
+A class has one method record per vtable slot, in slot order, so an inherited
+or overridden method appears once. The code pointer is the implementation that
+class's vtable holds for the slot, so the runtime never reads the vtable.
 
 - `lo_reflect_allocate(table, name, wanted)` checks class existence and
   the requested supertype. It returns a default-initialized object and fills
@@ -388,10 +394,19 @@ for the method metadata work in this slice.
   address of the selected constructor's code-pointer cell. The compiler
   loads that cell and calls the generated constructor entry, which uses
   ordinary allocation, default initialization and delegation.
-- The native helper takes a 32-bit argument count. Validation failures exit
-  with status 140. This branch uses the reasons `unknown class`,
-  `type mismatch`, `arity mismatch`, and `argument type mismatch` after the
-  `lo_reflect: ` prefix.
+- `lo_reflect_method(table, receiver, name, tags, argc)` validates an
+  `invoke`. `tags[0]` is the requested return type and `tags[1..=argc]` are
+  the arguments' static types. It checks, in order: the receiver is not null,
+  the receiver's runtime class has a method with that name, the method's
+  return tag equals the requested one, the arity, and each argument's static
+  type against its parameter. It returns the address of the method record's
+  code-pointer cell. The compiler loads that cell and calls it with the
+  receiver followed by the arguments. The helper does not allocate.
+- The native helpers take a 32-bit argument count. Validation failures exit
+  with status 140. This branch uses the reasons `null receiver`,
+  `unknown class`, `unknown method`, `type mismatch`, `arity mismatch`, and
+  `argument type mismatch` after the `lo_reflect: ` prefix.
+
 
 ---
 

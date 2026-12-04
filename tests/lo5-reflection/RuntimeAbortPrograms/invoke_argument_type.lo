@@ -1,0 +1,19 @@
+// Arguments are checked by static type: a Base-typed Child is not a Child.
+// expected exit code: 140
+
+class Base () {}
+class Child extends Base () [ Child() { super(); } ] {}
+
+class Target () {
+    int run(Child c) { out.print_string("body ran"); return 1; }
+}
+
+class Main () {
+    int main() {
+        Target t;
+        Base b;
+        t = new Target();
+        b = new Child();
+        return invoke(int, t, "run", b);
+    }
+}

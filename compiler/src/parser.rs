@@ -395,6 +395,12 @@ impl<'a> Parser<'a> {
             }
             // P19, via P47: ObjName -> this | P48: ObjName -> super | P49: ObjName -> ( Expr )
             TokenKind::KwThis | TokenKind::KwSuper | TokenKind::LParen => self.parse_call_stmt(),
+            // P59: Stmt -> invoke ( Type , Expr , Expr (, Actuals)? ) ;
+            TokenKind::KwInvoke => {
+                let invoke = self.parse_reflect_invoke()?;
+                self.expect(TokenKind::Semicolon, ErrorCode::EParsePhaseOther)?; // ";"
+                Ok(Stmt::Invoke(invoke))
+            }
             other => Err(new_parse_error(
                 ErrorCode::EParsePhaseOther,
                 line,
@@ -506,6 +512,8 @@ impl<'a> Parser<'a> {
             // P22: Expr -> new ClassName ( (Actuals)? )
             TokenKind::KwNew => self.parse_new_expr(),
             TokenKind::KwAllocate | TokenKind::KwNewInstance => self.parse_reflect_construct(),
+            // P56: Expr -> invoke ( Type , Expr , Expr (, Actuals)? )
+            TokenKind::KwInvoke => Ok(Expr::ReflectInvoke(self.parse_reflect_invoke()?)),
             TokenKind::Ident(_) => {
                 let identifier = self.parse_var()?; // P50: Var -> Identifier
                 if self.check(&TokenKind::Dot) {
@@ -597,7 +605,34 @@ impl<'a> Parser<'a> {
         })
     }
 
+    // The shared body of P56 and P59: invoke ( Type , Expr , Expr (, Actuals)? ).
+    fn parse_reflect_invoke(&mut self) -> Result<ReflectInvoke, ParseError> {
+        let line = self.peek1().line;
+        self.advance(); // "invoke"
+        self.expect(TokenKind::LParen, ErrorCode::EParsePhaseOther)?;
+        let target = self.parse_type()?;
+        self.expect(TokenKind::Comma, ErrorCode::EParsePhaseOther)?;
+        let receiver = Box::new(self.parse_expr()?);
+        self.expect(TokenKind::Comma, ErrorCode::EParsePhaseOther)?;
+        let name = Box::new(self.parse_expr()?);
+        let actuals = if self.check(&TokenKind::Comma) {
+            self.advance(); // ","
+            self.parse_actuals()?
+        } else {
+            vec![]
+        };
+        self.expect(TokenKind::RParen, ErrorCode::EParsePhaseOther)?;
+        Ok(ReflectInvoke {
+            target,
+            receiver,
+            name,
+            actuals,
+            line,
+        })
+    }
+
     // P25-P30: Expr -> ...
+
     fn parse_paren_expr(&mut self) -> Result<Expr, ParseError> {
         let line = self.peek1().line;
         self.advance(); // outer "("
@@ -924,6 +959,7 @@ impl<'a> Parser<'a> {
                 | TokenKind::KwNew
                 | TokenKind::KwAllocate
                 | TokenKind::KwNewInstance
+                | TokenKind::KwInvoke
                 | TokenKind::KwReturn
                 | TokenKind::KwIf
                 | TokenKind::KwElse
@@ -956,6 +992,7 @@ impl<'a> Parser<'a> {
                 | TokenKind::KwNew
                 | TokenKind::KwAllocate
                 | TokenKind::KwNewInstance
+                | TokenKind::KwInvoke
                 | TokenKind::Ident(_)
                 | TokenKind::KwThis
                 | TokenKind::KwSuper

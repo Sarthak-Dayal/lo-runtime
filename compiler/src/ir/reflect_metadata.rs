@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use crate::ast::Type;
 use crate::layout::{ClassLayout, NATIVE};
 use crate::symbols;
-use crate::type_checker::{ClassInfo, ClassKind, ClassTable};
+use crate::type_checker::{ClassInfo, ClassKind, ClassTable, ReflectionUses};
 
 use super::statics::read_only;
 use super::{declare, DataItem, IrType, ProgramIr, SymbolId};
@@ -15,7 +15,7 @@ pub(super) fn define(
     program: &mut ProgramIr,
     classes: &ClassTable,
     layouts: &HashMap<String, ClassLayout>,
-    constructors: bool,
+    uses: ReflectionUses,
 ) -> Result<(), String> {
     let mut table = vec![DataItem::U32(0), DataItem::Zero(4)];
     let mut count = 0usize;
@@ -28,7 +28,15 @@ pub(super) fn define(
         let prefix = format!("lo_reflect_class_{}_{class}", class.len());
         let layout = &layouts[class];
         let fields = field_records(program, &prefix, layout)?;
-        let (ctor_count, ctors) = if constructors {
+        let (method_count, methods) = if uses.invoke {
+            (
+                count_items(info.vtable.len())?,
+                method_records(program, &prefix, info)?,
+            )
+        } else {
+            (0, DataItem::Zero(NATIVE.ptr))
+        };
+        let (ctor_count, ctors) = if uses.new_instance {
             (
                 count_items(info.constructors().len())?,
                 ctor_records(program, &prefix, class, info)?,
@@ -43,10 +51,9 @@ pub(super) fn define(
             vec![
                 descriptor.clone(),
                 DataItem::U32(count_items(layout.fields.len())?),
-                // The method count and pointer are populated by the invocation work.
-                DataItem::U32(0),
+                DataItem::U32(method_count),
                 fields,
-                DataItem::Zero(NATIVE.ptr),
+                methods,
                 DataItem::U32(ctor_count),
                 DataItem::Zero(4),
                 ctors,
@@ -92,6 +99,51 @@ fn field_records(
         ]);
     }
     array_pointer(program, &format!("{prefix}_fields"), fields)
+}
+
+/// One record per vtable slot, in slot order, so an inherited or overridden
+/// method appears once. The code pointer is the implementation this class's
+/// vtable holds, so the runtime never reads the vtable itself.
+fn method_records(
+    program: &mut ProgramIr,
+    prefix: &str,
+    info: &ClassInfo,
+) -> Result<DataItem, String> {
+    let mut methods = Vec::new();
+    for method in &info.vtable {
+        let entry = &info.effective_methods[method];
+        let sig = &entry.sig;
+        let name_symbol = format!("lo_reflect_method_name_{}_{method}", method.len());
+        let name = match program.find_symbol(&name_symbol) {
+            Some(name) => name,
+            None => read_only(
+                program,
+                &name_symbol,
+                1,
+                vec![DataItem::Bytes(method.as_bytes().to_vec())],
+            )?,
+        };
+        let params = sig
+            .params
+            .iter()
+            .map(|ty| type_tag(program, Some(ty)))
+            .collect::<Result<Vec<_>, _>>()?;
+        let tags = array_pointer(
+            program,
+            &format!("{prefix}_method_{}_{method}_tags", method.len()),
+            params,
+        )?;
+        let code = program.declare_method(&entry.owner, sig)?;
+        methods.extend([
+            DataItem::Addr(name),
+            DataItem::U32(count_items(method.len())?),
+            DataItem::U32(count_items(sig.params.len())?),
+            type_tag(program, Some(&sig.return_type))?,
+            tags,
+            DataItem::Addr(code),
+        ]);
+    }
+    array_pointer(program, &format!("{prefix}_methods"), methods)
 }
 
 fn ctor_records(

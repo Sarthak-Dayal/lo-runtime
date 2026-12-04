@@ -1,0 +1,10 @@
+// The statement form must request void.
+// expected compile error: E_NONVOID_CALL_AS_STATEMENT
+
+class Main () {
+    int run() { return 1; }
+    int main() {
+        invoke(int, this, "run");
+        return 0;
+    }
+}

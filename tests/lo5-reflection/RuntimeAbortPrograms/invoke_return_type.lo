@@ -1,0 +1,15 @@
+// The void form on a method that returns int is a requested-type mismatch.
+// expected exit code: 140
+
+class Target () {
+    int run() { out.print_string("body ran"); return 1; }
+}
+
+class Main () {
+    int main() {
+        Target t;
+        t = new Target();
+        invoke(void, t, "run");
+        return 0;
+    }
+}

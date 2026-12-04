@@ -1,0 +1,14 @@
+// A method name that the receiver's class does not have.
+// expected exit code: 140
+
+class Target () {
+    int run() { return 1; }
+}
+
+class Main () {
+    int main() {
+        Target t;
+        t = new Target();
+        return invoke(int, t, "walk");
+    }
+}

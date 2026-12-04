@@ -128,7 +128,7 @@ impl<'p> Interp<'p> {
                 let id = self.construct(class, vals)?;
                 Ok(Value::Obj(Some(id)))
             }
-            TypedExpr::ReflectConstruct { .. } => {
+            TypedExpr::ReflectConstruct { .. } | TypedExpr::ReflectInvoke(_) => {
                 Err(Signal::Abort(AbortKind::ReflectionUnsupported))
             }
             TypedExpr::Call(call) => self.eval_call(call, frame),
@@ -649,6 +649,7 @@ impl<'p> Interp<'p> {
                 self.eval_call(call, frame)?;
                 Ok(())
             }
+            TypedStmt::Invoke(_) => Err(Signal::Abort(AbortKind::ReflectionUnsupported)),
         }
     }
 }
@@ -1019,6 +1020,7 @@ mod tests {
         let empty = it.heap.empty();
         let mut f = Frame::new(None, &[], vec![], &[], empty);
         let inner = TypedStmt::If(TypedExpr::Bool(true, 0), vec![TypedStmt::Break(0)], vec![], 0);
+
         let loop_stmt = TypedStmt::While(TypedExpr::Bool(true, 0), vec![inner], 0);
         it.exec_block(std::slice::from_ref(&loop_stmt), &mut f)
             .unwrap();

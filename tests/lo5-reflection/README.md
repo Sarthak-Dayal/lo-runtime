@@ -1,15 +1,22 @@
-# LO-5 allocation and construction tests
+# LO-5 allocation, construction and invocation tests
 
 `ValidPrograms/` covers constructor-free defaults, inherited String fields,
 collection during allocation, constructor selection and delegation, and
 mixed register and stack arguments to a reflective constructor. The stress
 cases use a 2 KiB heap to force collection while references and a computed
-class name are live.
+class name are live. The `invoke_*` cases cover dynamic dispatch through a
+parent-typed receiver, inherited methods, int/bool/String/class returns, the
+void statement form, null and subclass arguments, and eight arguments with
+collection inside the callee.
 
 `RuntimeAbortPrograms/` checks exact status, stdout, and stderr for missing
 classes, excluded preamble classes, incompatible requested types, invalid
 arity, and static argument mismatches. The validation-order case checks that
 the name and both actual arguments are evaluated before the class type check.
+The `invoke_*` aborts cover a null receiver (after every operand's side
+effects), an unknown method, a requested-type mismatch, wrong arity, and an
+argument whose static type is not a subtype of the parameter.
+
 `InvalidPrograms/` checks the static target-type and name-expression rules.
 
 Run on x86-64 Linux from the repository root.

@@ -1,4 +1,4 @@
-//! Native LO-5 allocation and constructor validation.
+//! Native LO-5 allocation, constructor validation and method lookup.
 //! The compiler emits these records into read-only data and passes the table
 //! explicitly. The runtime archive also links into reflection-free programs.
 
@@ -40,7 +40,7 @@ struct ClassMeta {
     field_count: u32,
     method_count: u32,
     fields: *const FieldMeta,
-    methods: *const c_void,
+    methods: *const MethodMeta,
     ctor_count: u32,
     reserved: u32,
     ctors: *const CtorMeta,
@@ -52,6 +52,18 @@ struct FieldMeta {
     name_len: u32,
     offset: u32,
     tag: TypeTag,
+}
+
+/// One vtable slot of the class, in slot order. `code` is the implementation
+/// that this class's vtable holds for the slot.
+#[repr(C)]
+struct MethodMeta {
+    name: *const u8,
+    name_len: u32,
+    arity: u32,
+    return_tag: TypeTag,
+    param_tags: *const TypeTag,
+    code: *const c_void,
 }
 
 #[repr(C)]
@@ -78,13 +90,21 @@ const _: () = {
     assert!(offset_of!(FieldMeta, name_len) == 8);
     assert!(offset_of!(FieldMeta, offset) == 12);
     assert!(offset_of!(FieldMeta, tag) == 16);
+    assert!(size_of::<MethodMeta>() == 40);
+    assert!(offset_of!(MethodMeta, name_len) == 8);
+    assert!(offset_of!(MethodMeta, arity) == 12);
+    assert!(offset_of!(MethodMeta, return_tag) == 16);
+    assert!(offset_of!(MethodMeta, param_tags) == 24);
+    assert!(offset_of!(MethodMeta, code) == 32);
     assert!(size_of::<CtorMeta>() == 24);
     assert!(offset_of!(CtorMeta, param_tags) == 8);
     assert!(offset_of!(CtorMeta, construct) == 16);
 };
 
 enum Failure {
+    NullReceiver,
     UnknownClass,
+    UnknownMethod,
     TypeMismatch,
     ArityMismatch,
     ArgumentTypeMismatch,
@@ -93,7 +113,9 @@ enum Failure {
 #[cold]
 fn abort(failure: Failure) -> ! {
     let msg = match failure {
+        Failure::NullReceiver => "lo_reflect: null receiver",
         Failure::UnknownClass => "lo_reflect: unknown class",
+        Failure::UnknownMethod => "lo_reflect: unknown method",
         Failure::TypeMismatch => "lo_reflect: type mismatch",
         Failure::ArityMismatch => "lo_reflect: arity mismatch",
         Failure::ArgumentTypeMismatch => "lo_reflect: argument type mismatch",
@@ -114,16 +136,20 @@ unsafe fn records<T>(data: *const T, len: u32) -> &'static [T] {
     }
 }
 
+unsafe fn class_entries(table: *const ClassTable) -> &'static [ClassEntry] {
+    let entries = table
+        .byte_add(offset_of!(ClassTable, entries))
+        .cast::<ClassEntry>();
+    records(entries, (*table).count)
+}
+
 unsafe fn resolve_class(
     table: *const ClassTable,
     name: *const Object,
     wanted: *const ClassDescriptor,
 ) -> &'static ClassMeta {
     let name = string_ops::bytes(name);
-    let entries = table
-        .byte_add(offset_of!(ClassTable, entries))
-        .cast::<ClassEntry>();
-    let entry = records(entries, (*table).count)
+    let entry = class_entries(table)
         .iter()
         .find(|entry| {
             let descriptor = &*entry.descriptor;
@@ -196,4 +222,51 @@ pub(crate) unsafe extern "C" fn lo_reflect_constructor(
         abort(Failure::ArgumentTypeMismatch);
     }
     core::ptr::addr_of!(ctor.construct)
+}
+
+/// Validate an invoke request and return the address of the method's code
+/// cell. `tags[0]` is the requested return type and `tags[1..=argc]` are the
+/// actuals' static types.
+///
+/// # Safety
+/// The table must be valid compiler-emitted data. Receiver must be null or a
+/// live LO object of a user class, and name a live LO String. The tags must be
+/// an array of argc + 1 static tags emitted by the compiler.
+#[no_mangle]
+pub(crate) unsafe extern "C" fn lo_reflect_method(
+    table: *const ClassTable,
+    receiver: *const Object,
+    name: *const Object,
+    tags: *const TypeTag,
+    argc: i32,
+) -> *const *const c_void {
+    if receiver.is_null() {
+        abort(Failure::NullReceiver);
+    }
+    let class = (*receiver).class_descriptor;
+    let meta = &*class_entries(table)
+        .iter()
+        .find(|entry| core::ptr::eq(entry.descriptor, class))
+        .unwrap_or_else(|| abort(Failure::UnknownMethod))
+        .meta;
+    let name = string_ops::bytes(name);
+    let method = records(meta.methods, meta.method_count)
+        .iter()
+        .find(|method| name == records(method.name, method.name_len))
+        .unwrap_or_else(|| abort(Failure::UnknownMethod));
+    if *tags != method.return_tag {
+        abort(Failure::TypeMismatch);
+    }
+    let argc = u32::try_from(argc).unwrap_or_else(|_| abort(Failure::ArityMismatch));
+    if argc != method.arity {
+        abort(Failure::ArityMismatch);
+    }
+    let compatible_args = records(tags.add(1), argc)
+        .iter()
+        .zip(records(method.param_tags, argc))
+        .all(|(&actual, &param)| compatible(actual, param));
+    if !compatible_args {
+        abort(Failure::ArgumentTypeMismatch);
+    }
+    core::ptr::addr_of!(method.code)
 }

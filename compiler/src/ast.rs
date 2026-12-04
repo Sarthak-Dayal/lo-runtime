@@ -96,6 +96,18 @@ pub enum Stmt {
     Break(u32),
     Empty(u32),
     CallStmt(MethodCall),
+    /// P59: `invoke(void, e, n (, Actuals)?) ;`
+    Invoke(ReflectInvoke),
+}
+
+/// P56 and P59 share one shape; the type checker picks the form from `target`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReflectInvoke {
+    pub target: Type,
+    pub receiver: Box<Expr>,
+    pub name: Box<Expr>,
+    pub actuals: Vec<Expr>,
+    pub line: u32,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -124,6 +136,8 @@ pub enum Expr {
         line: u32,
     },
     Call(MethodCall),
+    /// P56: `invoke(T, e, n (, Actuals)?)` with a non-void T.
+    ReflectInvoke(ReflectInvoke),
     Ternary(Box<Expr>, Box<Expr>, Box<Expr>, u32),
     Binop(Box<Expr>, Binop, Box<Expr>, u32),
     Unop(Unop, Box<Expr>, u32),

@@ -361,6 +361,9 @@ impl<'ctx, 'ast> Builder<'ctx, 'ast> {
                 TypedStmt::CallStmt(call) => {
                     self.method_call(call)?;
                 }
+                TypedStmt::Invoke(invoke) => {
+                    self.reflect_invoke(invoke)?;
+                }
             }
         }
         Ok(())
@@ -510,6 +513,10 @@ impl<'ctx, 'ast> Builder<'ctx, 'ast> {
                 actuals,
                 line,
             } => self.reflect_construct(class, name, actuals.as_deref(), *line)?,
+            TypedExpr::ReflectInvoke(invoke) => self
+                .reflect_invoke(invoke)?
+                .ok_or("IR: non-void invoke has no result")?,
+
             TypedExpr::Cast {
                 target,
                 operand,

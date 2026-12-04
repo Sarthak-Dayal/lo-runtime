@@ -1,0 +1,26 @@
+// Evaluate every operand left to right, then reject the null receiver.
+// expected exit code: 140
+
+class Target () {
+    int run(int a, int b) { out.print_string("body ran"); return 0; }
+}
+
+class Main () {
+    String name() {
+        out.print_string("name");
+        out.println();
+        return "run";
+    }
+
+    int emit(int value) {
+        out.print_int(value);
+        out.println();
+        return value;
+    }
+
+    int main() {
+        Target t;
+        t = null;
+        return invoke(int, t, this.name(), this.emit(1), this.emit(2));
+    }
+}

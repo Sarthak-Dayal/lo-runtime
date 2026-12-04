@@ -22,6 +22,7 @@ pub enum TokenKind {
     KwNew,
     KwAllocate,
     KwNewInstance,
+    KwInvoke,
     KwReturn,
     KwIf,
     KwElse,

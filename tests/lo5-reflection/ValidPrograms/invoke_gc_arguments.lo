@@ -1,0 +1,54 @@
+// Many register and stack arguments, collection inside the callee, and a
+// returned reference that must survive later collections.
+// main method return value: 0
+// gc stress heap: 2048
+
+class Cell (int value;) {
+    int read() { return value; }
+}
+
+class Worker (String tag;) [
+    Worker(String t) { tag = t; }
+] {
+    Cell combine(Cell first, int a, bool yes, String label, int b,
+                 Cell optional, int stack_arg, Cell last) {
+        int i;
+        Cell garbage;
+        i = 0;
+        while ((i < 300)) {
+            garbage = new Cell(i);
+            i = (i + 1);
+        }
+        out.print_string(tag);
+        out.print_string(label);
+        out.println();
+        out.print_bool((optional = null));
+        out.println();
+        if (yes) {
+            return new Cell(((first.read() + a) + ((b + stack_arg) + last.read())));
+        } else {
+            return null;
+        }
+    }
+}
+
+class Main () {
+    int main() {
+        Worker w;
+        Cell result, other;
+        int i, total;
+        w = new Worker("w:");
+        i = 0;
+        total = 0;
+        while ((i < 20)) {
+            result = invoke(Cell, w, "combine", new Cell(1), 2, true, ("lab" + "el"),
+                            3, null, 4, new Cell(5));
+            other = new Cell(100);
+            total = (total + result.read());
+            i = (i + 1);
+        }
+        out.print_int(total);
+        out.println();
+        return 0;
+    }
+}

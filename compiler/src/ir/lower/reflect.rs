@@ -6,7 +6,7 @@ use crate::ir::{
     GENERATED_LINE,
 };
 use crate::symbols;
-use crate::type_checker::{TypedConstructor, TypedExpr};
+use crate::type_checker::{TypedConstructor, TypedExpr, TypedReflectInvoke};
 
 use super::{byte_length, value_type, Builder, Context};
 
@@ -76,5 +76,53 @@ impl Builder<'_, '_> {
         let code = self.load(cell, 0, IrType::CodePtr(signature), line);
         self.invoke(CallTarget::Indirect(code), signature, values, line)
             .ok_or_else(|| "IR: reflective constructor has no result".into())
+    }
+
+    /// Receiver, name and actuals, then validation, then an indirect call
+    /// through the method record's code cell. The static tag array starts with
+    /// the requested return type, followed by one tag per actual.
+    pub(super) fn reflect_invoke(
+        &mut self,
+        invoke: &TypedReflectInvoke,
+    ) -> Result<Option<Operand>, String> {
+        let line = invoke.line;
+        let receiver = self.expression(&invoke.receiver)?;
+        let name = self.expression(&invoke.name)?;
+        let values = self.actuals(&invoke.actuals)?;
+        let types: Vec<_> = invoke.actuals.iter().map(TypedExpr::ty).collect();
+        let mut tag_types = vec![Some(invoke.target.clone())];
+        tag_types.extend(types.iter().cloned());
+        let tags = reflect_metadata::argument_tags(&mut self.ctx.ir, &tag_types)?;
+        let table = self.ctx.symbol(symbols::REFLECTION_CLASSES)?;
+        let cell = self.runtime_value(
+            "lo_reflect_method",
+            vec![
+                Operand::Symbol(table),
+                receiver,
+                name,
+                Operand::Symbol(tags),
+                Operand::Int(byte_length(values.len())?),
+            ],
+            line,
+        )?;
+
+        // Validation guarantees the method's return type equals the target and
+        // each parameter has this actual's IR representation (see above).
+        let mut params = vec![IrType::Ref];
+        for ty in &types {
+            params.push(match ty {
+                Some(ty) => value_type(ty)?,
+                None => IrType::Ref,
+            });
+        }
+        let result = match &invoke.target {
+            Type::Void => None,
+            ty => Some(value_type(ty)?),
+        };
+        let signature = self.ctx.ir.intern_signature(Signature { params, result });
+        let code = self.load(cell, 0, IrType::CodePtr(signature), line);
+        let mut args = vec![receiver];
+        args.extend(values);
+        Ok(self.invoke(CallTarget::Indirect(code), signature, args, line))
     }
 }
