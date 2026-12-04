@@ -25,6 +25,12 @@ pub fn constructor(class: &str, arity: usize) -> String {
     format!("lo_ctor_{}_{}_{}", class.len(), class, arity)
 }
 
+pub const REFLECTION_CLASSES: &str = "lo_reflect_classes";
+
+pub fn construct(class: &str, arity: usize) -> String {
+    format!("lo_construct_{}_{class}_{arity}", class.len())
+}
+
 pub fn vtable(class: &str) -> String {
     format!("{}_vtable", class_descriptor(class))
 }

@@ -15,6 +15,7 @@ use super::*;
 
 mod operations;
 mod program;
+mod reflect;
 
 use crate::symbols;
 pub use program::lower_program;
@@ -503,6 +504,12 @@ impl<'ctx, 'ast> Builder<'ctx, 'ast> {
                 let args = self.actuals(actuals)?;
                 self.allocate(class, args, *line)?
             }
+            TypedExpr::ReflectConstruct {
+                class,
+                name,
+                actuals,
+                line,
+            } => self.reflect_construct(class, name, actuals.as_deref(), *line)?,
             TypedExpr::Cast {
                 target,
                 operand,

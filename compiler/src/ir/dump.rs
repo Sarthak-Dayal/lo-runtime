@@ -65,6 +65,7 @@ impl ProgramIr {
     fn write_data_item(&self, output: &mut String, item: &DataItem) {
         match item {
             DataItem::U32(value) => writeln!(output, "  u32 {value}").unwrap(),
+            DataItem::Word(value) => writeln!(output, "  word {value}").unwrap(),
             DataItem::Addr(symbol) => {
                 writeln!(output, "  addr {}", self.symbol_text(*symbol)).unwrap()
             }

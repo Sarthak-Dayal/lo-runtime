@@ -14,12 +14,15 @@ pub enum AbortKind {
     RepeatNegative(i32),
     /// The arena byte budget was exhausted.
     OutOfMemory,
+    /// The native-only reflection forms were used in interpreter mode.
+    ReflectionUnsupported,
 }
 
 impl AbortKind {
     /// The native exit status this abort maps to (ABI §3.8).
     pub fn code(&self) -> i32 {
         match self {
+            AbortKind::ReflectionUnsupported => 1,
             AbortKind::CastFailed { .. } => 101,
             AbortKind::NullReceiver { .. } => 102,
             AbortKind::ReadIntMalformed => 110,
@@ -33,6 +36,9 @@ impl AbortKind {
     /// The stderr message. Prefixes are contractual (see the type-level note).
     pub fn message(&self) -> String {
         match self {
+            AbortKind::ReflectionUnsupported => {
+                "[E_REFLECT_UNSUPPORTED_TARGET] reflection is unsupported in the interpreter".into()
+            }
             AbortKind::CastFailed { from, to } => {
                 format!("lo_cast_check: cannot cast {from} to {to}")
             }

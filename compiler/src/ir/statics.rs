@@ -153,7 +153,7 @@ fn define_class(
     Ok(())
 }
 
-fn read_only(
+pub(super) fn read_only(
     program: &mut ProgramIr,
     name: &str,
     align: u32,
@@ -176,6 +176,7 @@ fn null(target: Target) -> DataItem {
 fn width(target: Target, item: &DataItem) -> u32 {
     match item {
         DataItem::U32(_) => U32_SIZE,
+        DataItem::Word(_) => 8,
         DataItem::Addr(_) => target.ptr,
         DataItem::Bytes(bytes) => bytes.len() as u32,
         DataItem::Zero(size) => *size,

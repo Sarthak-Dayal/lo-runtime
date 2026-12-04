@@ -33,6 +33,7 @@ fn emit_def(program: &ProgramIr, def: &DataDef) -> Result<Vec<Item>, String> {
     for item in &def.items {
         match item {
             DataItem::U32(n) => out.push(Item::Directive(format!("    .long {n}"))),
+            DataItem::Word(n) => out.push(Item::Directive(format!("    .quad {n}"))),
             DataItem::Addr(target) => {
                 let target = program
                     .symbols

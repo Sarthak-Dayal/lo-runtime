@@ -359,6 +359,42 @@ The published ABI does not change for non-extending features. Extension entry po
 
 ---
 
+### 5.1 Native Rust reflection allocation
+
+The team's LO-5 construction slice uses the native 64-bit, little-endian
+metadata layout below. Compiled code passes a pointer to the read-only class
+table explicitly in each call. Class lookup compares a LiveOak String with the
+name and length already in each user class's descriptor. The user-class table
+includes `Main` and excludes the preamble I/O classes.
+
+| Record | Layout by byte offset |
+|---|---|
+| Class table | `u32 count` at 0, four reserved bytes, inline descriptor/metadata pointer pairs at 8 |
+| Class metadata | Descriptor at 0, field and method counts at 8 and 12, field and method pointers at 16 and 24, constructor count at 32, constructor pointer at 40 |
+| Field record | Name pointer at 0, name length at 8, byte offset at 12, type tag at 16 |
+| Constructor record | Arity at 0, parameter tag array at 8, construction code pointer at 16 |
+
+Counts and offsets are `u32`. Non-relocatable type tags are one word, with
+`void` = 1, `int` = 2, `bool` = 3, `String` = 4, and `null` = 5.
+A class type tag is its aligned descriptor address. Empty metadata arrays
+have zero count and a null pointer. The method count and pointer are reserved
+for the method metadata work in this slice.
+
+- `lo_reflect_allocate(table, name, wanted)` checks class existence and
+  the requested supertype. It returns a default-initialized object and fills
+  inherited String fields with `LO_EMPTY_STRING`.
+- `lo_reflect_constructor(table, name, wanted, arg_tags, argc)` performs the
+  class checks and validates arity and argument static types. It returns the
+  address of the selected constructor's code-pointer cell. The compiler
+  loads that cell and calls the generated constructor entry, which uses
+  ordinary allocation, default initialization and delegation.
+- The native helper takes a 32-bit argument count. Validation failures exit
+  with status 140. This branch uses the reasons `unknown class`,
+  `type mismatch`, `arity mismatch`, and `argument type mismatch` after the
+  `lo_reflect: ` prefix.
+
+---
+
 ## 6. Test suite
 
 The skeleton ships with LO programs in `tests/lo_programs/`. Each test:

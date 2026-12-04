@@ -1,0 +1,10 @@
+// Output has a native descriptor but is excluded from the user class table.
+// expected exit code: 140
+
+class Main () {
+    int main() {
+        Main value;
+        value = allocate(Main, "Output");
+        return 91;
+    }
+}

@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use super::super::{CastDirection, ClassKind, ClassTable, ErrorCode, TypeError, TypedExpr};
 use super::calls::{check_constructor_call, check_method_call};
-use super::{resolve_name, BodyCtx, Scope};
+use super::{check_type_reference, resolve_name, BodyCtx, Scope};
 use crate::ast::{Binop, Expr, Type, Unop};
 
 /// Internal comparison currency during checking only — never part of the typed AST.
@@ -105,6 +105,61 @@ pub(super) fn check_expr(
             TypedExpr::New {
                 class: class_name.clone(),
                 actuals: typed_actuals,
+                line: *line,
+            }
+        }
+
+        Expr::ReflectConstruct {
+            target,
+            name,
+            actuals,
+            line,
+        } => {
+            check_type_reference(target, table, *line, "reflection target")?;
+            let class = match target {
+                Type::Class(class)
+                    if table
+                        .get(class)
+                        .is_some_and(|info| info.kind == ClassKind::User) =>
+                {
+                    class
+                }
+                _ => {
+                    return Err(TypeError::new(
+                        ErrorCode::EReflectTargetType,
+                        *line,
+                        "reflective construction requires a user class type",
+                    ))
+                }
+            };
+            let name = check_expr(name, scope, ctx, table)?;
+            if name.ty() != Some(Type::String) {
+                return Err(TypeError::new(
+                    ErrorCode::ETypeMismatch,
+                    *line,
+                    "reflective class name must have type String",
+                ));
+            }
+            // The name's value selects the class and its constructor at run time.
+            let actuals = actuals
+                .as_ref()
+                .map(|args| {
+                    args.iter()
+                        .map(|arg| check_expr(arg, scope, ctx, table))
+                        .collect::<Result<Vec<_>, _>>()
+                })
+                .transpose()?;
+            let mut uses = ctx.reflection.get();
+            if actuals.is_some() {
+                uses.new_instance = true;
+            } else {
+                uses.allocate = true;
+            }
+            ctx.reflection.set(uses);
+            TypedExpr::ReflectConstruct {
+                class: class.clone(),
+                name: Box::new(name),
+                actuals,
                 line: *line,
             }
         }

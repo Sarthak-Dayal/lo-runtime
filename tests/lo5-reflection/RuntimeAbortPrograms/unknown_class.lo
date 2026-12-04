@@ -1,0 +1,12 @@
+// A name prefix must not match a longer known class.
+// expected exit code: 140
+
+class TargetSuffix () {}
+
+class Main () {
+    int main() {
+        TargetSuffix value;
+        value = allocate(TargetSuffix, "Target");
+        return 90;
+    }
+}

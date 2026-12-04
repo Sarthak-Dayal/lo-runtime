@@ -105,6 +105,11 @@ fn run() -> Result<String, String> {
     if mode == "--check" {
         return Ok(String::new());
     }
+    if program.reflection.any() {
+        return Err(
+            "[E_REFLECT_UNSUPPORTED_TARGET] reflection is unsupported on WASM target".into(),
+        );
+    }
     let assembly = wasm::p1_program(&program, &classes);
     if let Some(output) = output {
         wasm_toolchain::compile(&assembly, std::path::Path::new(output))?;

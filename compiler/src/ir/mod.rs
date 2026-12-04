@@ -5,6 +5,7 @@ pub mod gc_roots;
 mod liveness;
 pub(crate) use liveness::remove_dead_copies;
 pub mod lower;
+mod reflect_metadata;
 pub mod register_allocator;
 pub mod runtime;
 pub mod statics;
@@ -73,6 +74,8 @@ pub enum Section {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DataItem {
     U32(u32),
+    // A native 64-bit integer word, without relocation.
+    Word(u64),
     // A relocation; the target determines address width
     Addr(SymbolId),
     // For static strings and other raw data

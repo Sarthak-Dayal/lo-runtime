@@ -3,7 +3,8 @@
 use crate::exit_codes::EXIT_NEGATIVE_REPEAT;
 use crate::object::{string_data_offset, Object, StringObject};
 
-unsafe fn bytes<'a>(object: *const Object) -> &'a [u8] {
+// The caller must keep the String valid and avoid managed allocation while using the slice.
+pub(crate) unsafe fn bytes<'a>(object: *const Object) -> &'a [u8] {
     let string = object as *const StringObject;
     let length = (*string).length as usize;
     core::slice::from_raw_parts((object as *const u8).add(string_data_offset()), length)

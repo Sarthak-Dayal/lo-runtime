@@ -18,6 +18,8 @@ mod heap_layout;
 mod init;
 mod io;
 mod object;
+#[cfg(all(target_pointer_width = "64", target_endian = "little"))]
+mod reflect;
 mod shadow_stack;
 mod string_ops;
 

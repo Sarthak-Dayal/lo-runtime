@@ -115,6 +115,14 @@ pub enum Expr {
     This(u32),
     Null(u32),
     New(String, Vec<Expr>, u32),
+    ReflectConstruct {
+        target: Type,
+        name: Box<Expr>,
+        /// Some (including an empty list) selects a constructor by arity.
+        /// None requests constructor-free allocation.
+        actuals: Option<Vec<Expr>>,
+        line: u32,
+    },
     Call(MethodCall),
     Ternary(Box<Expr>, Box<Expr>, Box<Expr>, u32),
     Binop(Box<Expr>, Binop, Box<Expr>, u32),

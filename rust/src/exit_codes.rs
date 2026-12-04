@@ -15,3 +15,6 @@ pub(crate) const EXIT_INVALID_BOOL: i32 = 112;
 pub(crate) const EXIT_NEGATIVE_REPEAT: i32 = 120;
 /// `lo_alloc`: the live set still doesn't fit after a collection.
 pub(crate) const EXIT_OOM: i32 = 137;
+/// The LO-5 native reflection operation failed validation.
+#[cfg(all(target_pointer_width = "64", target_endian = "little"))]
+pub(crate) const EXIT_REFLECT: i32 = 140;

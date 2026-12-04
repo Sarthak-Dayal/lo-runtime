@@ -1,0 +1,22 @@
+// A Base-typed value does not satisfy a Child parameter, even when it holds a Child.
+// expected exit code: 140
+
+class Base () {}
+
+class Child extends Base () [
+    Child() { super(); }
+] {}
+
+class Box () [
+    Box(Child child) { out.print_string("constructor ran"); }
+] {}
+
+class Main () {
+    int main() {
+        Base child;
+        Box value;
+        child = new Child();
+        value = new_instance(Box, "Box", child);
+        return 94;
+    }
+}

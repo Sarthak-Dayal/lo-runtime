@@ -179,6 +179,8 @@ impl<'a> Lexer<'a> {
             "super" => TokenKind::KwSuper,
             "null" => TokenKind::KwNull,
             "new" => TokenKind::KwNew,
+            "allocate" => TokenKind::KwAllocate,
+            "new_instance" => TokenKind::KwNewInstance,
             "return" => TokenKind::KwReturn,
             "if" => TokenKind::KwIf,
             "else" => TokenKind::KwElse,
@@ -414,7 +416,7 @@ mod tests {
     #[test]
     fn all_keywords_recognized() {
         let src = "int bool String void class extends this super null new \
-                    return if else while break true false instanceof";
+                    return if else while break true false instanceof allocate new_instance";
         assert_eq!(
             kinds(src),
             vec![
@@ -436,6 +438,8 @@ mod tests {
                 KwTrue,
                 KwFalse,
                 KwInstanceof,
+                KwAllocate,
+                KwNewInstance,
                 Eof,
             ]
         );

@@ -1,0 +1,75 @@
+// Exercise argument order, static tags, stack arguments and GC around two calls.
+// main method return value: 0
+// gc stress heap: 2048
+
+class Anchor (int value;) {
+    int read() { return value; }
+}
+
+class Child extends Anchor () [
+    Child(int n) { super(n); }
+] {}
+
+class Payload (int score;) [
+    Payload(Anchor first, int a, bool yes, String label, int b,
+            Anchor optional, int stack_arg, Anchor last) {
+        int i;
+        Anchor garbage;
+        i = 0;
+        while ((i < 300)) {
+            garbage = new Anchor(i);
+            i = (i + 1);
+        }
+        if (yes) {
+            out.print_string(label);
+            out.println();
+            out.print_bool((optional = null));
+            out.println();
+            score = (((first.read() + a) + b) + (stack_arg + last.read()));
+        } else {
+            score = 99;
+        }
+    }
+] {
+    int result() { return score; }
+}
+
+class Main () {
+    String name() {
+        out.print_string("name");
+        out.println();
+        return ("Pay" + "load");
+    }
+
+    Child anchor(int v) {
+        out.print_string("arg ");
+        out.print_int(v);
+        out.println();
+        return new Child(v);
+    }
+
+    int churn() {
+        int i;
+        Anchor garbage;
+        i = 0;
+        while ((i < 300)) {
+            garbage = new Anchor(i);
+            i = (i + 1);
+        }
+        out.print_string("churn");
+        out.println();
+        return 17;
+    }
+
+    int main() {
+        Anchor discarded;
+        Payload result;
+        discarded = new Anchor(101);
+        discarded = null;
+        result = new_instance(Payload, this.name(), this.anchor(11), 2, true,
+                              ("t" + "ag"), 3, null, this.churn(), this.anchor(5));
+        out.print_int(result.result());
+        out.println();
+        return 0;
+    }
+}

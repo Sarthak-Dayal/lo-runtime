@@ -19,6 +19,9 @@ impl Function<'_, '_> {
             TypedExpr::This(class, _) => self.p20_this(class),
             TypedExpr::Var { name, binding, .. } => self.p31_variable(name, binding),
             TypedExpr::New { class, actuals, .. } => self.p22_new(class, actuals),
+            TypedExpr::ReflectConstruct { .. } => {
+                unreachable!("reflection rejected before WASM lowering")
+            }
             TypedExpr::Call(call) => self.p23_call(call).expect("checked value call"),
             TypedExpr::Ternary {
                 cond,
@@ -398,7 +401,9 @@ fn expr_type(expr: &TypedExpr) -> Type {
         TypedExpr::Bool(..) | TypedExpr::InstanceOf { .. } => Type::Bool,
         TypedExpr::Str(..) => Type::String,
         TypedExpr::Null(_) | TypedExpr::Ternary { ty: None, .. } => Type::Class("<null>".into()),
-        TypedExpr::This(class, _) | TypedExpr::New { class, .. } => Type::Class(class.clone()),
+        TypedExpr::This(class, _)
+        | TypedExpr::New { class, .. }
+        | TypedExpr::ReflectConstruct { class, .. } => Type::Class(class.clone()),
         TypedExpr::Var { binding, .. } => binding.ty().clone(),
         TypedExpr::Call(call) => call.return_type.clone(),
         TypedExpr::Ternary { ty: Some(ty), .. }

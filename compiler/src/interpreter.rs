@@ -21,6 +21,9 @@ pub enum Outcome {
 }
 
 pub fn interpret(program: &TypedProgram, table: &ClassTable, heap_limit: usize, io: Io) -> Outcome {
+    if program.reflection.any() {
+        return Outcome::Abort(AbortKind::ReflectionUnsupported);
+    }
     eval::Interp::with_io(program, table, heap_limit, io).run()
 }
 

@@ -1,0 +1,36 @@
+// Keep two aliases live across repeated allocations and check String defaults.
+// main method return value: 0
+// gc stress heap: 2048
+
+class Slot (String label;) {
+    String title() { return label; }
+}
+
+class Main () {
+    int main() {
+        Slot discarded, kept, alias, fresh;
+        int i, empty_count;
+        discarded = new Slot("discard");
+        kept = allocate(Slot, "Slot");
+        alias = kept;
+        discarded = null;
+        i = 0;
+        empty_count = 0;
+        while ((i < 200)) {
+            fresh = allocate(Slot, ("Sl" + "ot"));
+            if ((fresh.title() = "")) {
+                empty_count = (empty_count + 1);
+            } else {
+                return 31;
+            }
+            i = (i + 1);
+        }
+        out.print_bool((alias = kept));
+        out.println();
+        out.print_bool((kept.title() = ""));
+        out.println();
+        out.print_int(empty_count);
+        out.println();
+        return 0;
+    }
+}

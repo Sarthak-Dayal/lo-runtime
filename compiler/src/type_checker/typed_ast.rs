@@ -19,6 +19,19 @@ pub struct TypedVar {
 
 pub struct TypedProgram {
     pub classes: Vec<TypedClassDecl>,
+    pub reflection: ReflectionUses,
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct ReflectionUses {
+    pub allocate: bool,
+    pub new_instance: bool,
+}
+
+impl ReflectionUses {
+    pub fn any(self) -> bool {
+        self.allocate || self.new_instance
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -181,6 +194,12 @@ pub enum TypedExpr {
         actuals: Vec<TypedExpr>,
         line: u32,
     },
+    ReflectConstruct {
+        class: String,
+        name: Box<TypedExpr>,
+        actuals: Option<Vec<TypedExpr>>,
+        line: u32,
+    },
     /// No `line`: `TypedMethodCall` already carries one.
     Call(TypedMethodCall),
     /// `ty: None` iff both branches are `null` — like `TypedExpr::Null`, no
@@ -228,9 +247,9 @@ impl TypedExpr {
             TypedExpr::Num(..) => Some(Type::Int),
             TypedExpr::Bool(..) | TypedExpr::InstanceOf { .. } => Some(Type::Bool),
             TypedExpr::Str(..) => Some(Type::String),
-            TypedExpr::This(class, _) | TypedExpr::New { class, .. } => {
-                Some(Type::Class(class.clone()))
-            }
+            TypedExpr::This(class, _)
+            | TypedExpr::New { class, .. }
+            | TypedExpr::ReflectConstruct { class, .. } => Some(Type::Class(class.clone())),
             TypedExpr::Var { binding, .. } => Some(binding.ty().clone()),
             TypedExpr::Call(call) => Some(call.return_type.clone()),
             TypedExpr::Ternary { ty: Some(ty), .. }

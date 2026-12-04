@@ -42,10 +42,14 @@ pub unsafe extern "C" fn lo_cast_check(
 /// valid `ClassDescriptor`.
 #[no_mangle]
 pub unsafe extern "C" fn lo_instanceof(obj: *mut Object, target: *const ClassDescriptor) -> bool {
-    if obj.is_null() {
-        return false;
-    }
-    let mut class = (*obj).class_descriptor;
+    !obj.is_null() && descriptor_is_subtype((*obj).class_descriptor, target)
+}
+
+/// Both descriptors are compiler-emitted and the parent chain ends in null.
+pub(crate) unsafe fn descriptor_is_subtype(
+    mut class: *const ClassDescriptor,
+    target: *const ClassDescriptor,
+) -> bool {
     while !class.is_null() {
         if class == target {
             return true;

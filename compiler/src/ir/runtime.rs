@@ -27,6 +27,15 @@ pub const FUNCTIONS: &[RuntimeFunction] = &[
     RuntimeFunction::new("lo_abort_null_receiver", &[Ptr, Int32], None),
 ];
 
+const REFLECTION_FUNCTIONS: &[RuntimeFunction] = &[
+    RuntimeFunction::new("lo_reflect_allocate", &[Ptr, Ref, Ptr], Some(Ref)),
+    RuntimeFunction::new(
+        "lo_reflect_constructor",
+        &[Ptr, Ref, Ptr, Ptr, Int32],
+        Some(Ptr),
+    ),
+];
+
 pub struct RuntimeFunction {
     pub name: &'static str,
     pub params: &'static [IrType],
@@ -47,6 +56,7 @@ impl ProgramIr {
     pub fn runtime_function(&mut self, name: &str) -> Result<SymbolId, String> {
         let function = FUNCTIONS
             .iter()
+            .chain(REFLECTION_FUNCTIONS)
             .find(|function| function.name == name)
             .ok_or_else(|| format!("{name} is not a runtime function"))?;
         self.declare_callable(name, function.params.to_vec(), function.result)

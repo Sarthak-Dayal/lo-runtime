@@ -505,6 +505,7 @@ impl<'a> Parser<'a> {
             }
             // P22: Expr -> new ClassName ( (Actuals)? )
             TokenKind::KwNew => self.parse_new_expr(),
+            TokenKind::KwAllocate | TokenKind::KwNewInstance => self.parse_reflect_construct(),
             TokenKind::Ident(_) => {
                 let identifier = self.parse_var()?; // P50: Var -> Identifier
                 if self.check(&TokenKind::Dot) {
@@ -566,6 +567,34 @@ impl<'a> Parser<'a> {
         };
         self.expect(TokenKind::RParen, ErrorCode::EParsePhaseOther)?; // ")"
         Ok(Expr::New(class_name, actuals, line))
+    }
+
+    // P57 and P60: new_instance(Type, Expr [, Actuals]) and allocate(Type, Expr).
+    fn parse_reflect_construct(&mut self) -> Result<Expr, ParseError> {
+        let line = self.peek1().line;
+        let construct = self.check(&TokenKind::KwNewInstance);
+        self.advance();
+        self.expect(TokenKind::LParen, ErrorCode::EParsePhaseOther)?;
+        let target = self.parse_type()?;
+        self.expect(TokenKind::Comma, ErrorCode::EParsePhaseOther)?;
+        let name = Box::new(self.parse_expr()?);
+        let actuals = if construct {
+            if self.check(&TokenKind::Comma) {
+                self.advance();
+                Some(self.parse_actuals()?)
+            } else {
+                Some(vec![])
+            }
+        } else {
+            None
+        };
+        self.expect(TokenKind::RParen, ErrorCode::EParsePhaseOther)?;
+        Ok(Expr::ReflectConstruct {
+            target,
+            name,
+            actuals,
+            line,
+        })
     }
 
     // P25-P30: Expr -> ...
@@ -893,6 +922,8 @@ impl<'a> Parser<'a> {
                 | TokenKind::KwSuper
                 | TokenKind::KwNull
                 | TokenKind::KwNew
+                | TokenKind::KwAllocate
+                | TokenKind::KwNewInstance
                 | TokenKind::KwReturn
                 | TokenKind::KwIf
                 | TokenKind::KwElse
@@ -923,6 +954,8 @@ impl<'a> Parser<'a> {
                 | TokenKind::Str(_)
                 | TokenKind::KwNull
                 | TokenKind::KwNew
+                | TokenKind::KwAllocate
+                | TokenKind::KwNewInstance
                 | TokenKind::Ident(_)
                 | TokenKind::KwThis
                 | TokenKind::KwSuper

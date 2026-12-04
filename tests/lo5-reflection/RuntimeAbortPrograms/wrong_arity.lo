@@ -1,0 +1,14 @@
+// A missing zero-argument constructor is rejected before construction.
+// expected exit code: 140
+
+class Box () [
+    Box(int value) { out.print_int(value); }
+] {}
+
+class Main () {
+    int main() {
+        Box value;
+        value = new_instance(Box, "Box");
+        return 93;
+    }
+}

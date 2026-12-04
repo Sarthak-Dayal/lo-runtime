@@ -1,0 +1,30 @@
+// Evaluate every operand, then reject the unrelated class before checking arity.
+// expected exit code: 140
+
+class Requested () {}
+
+class Found () [
+    Found(int value) {
+        out.print_string("constructor ran");
+    }
+] {}
+
+class Main () {
+    String name() {
+        out.print_string("name");
+        out.println();
+        return "Found";
+    }
+
+    int emit(int value) {
+        out.print_int(value);
+        out.println();
+        return value;
+    }
+
+    int main() {
+        Requested value;
+        value = new_instance(Requested, this.name(), this.emit(1), this.emit(2));
+        return 92;
+    }
+}

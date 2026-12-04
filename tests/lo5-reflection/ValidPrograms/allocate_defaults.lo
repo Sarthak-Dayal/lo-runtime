@@ -1,0 +1,52 @@
+// Allocate a subclass by a computed name and inspect inherited defaults.
+// main method return value: 0
+
+class Base (int count; bool active; String note; Base link;) [
+    Base(int n) {
+        count = n;
+        active = true;
+        note = "constructor";
+        link = this;
+        out.print_string("base constructor ran");
+    }
+] {
+    void inspect() {
+        out.print_int(count);
+        out.println();
+        out.print_bool(active);
+        out.println();
+        out.print_string("<");
+        out.print_string(note);
+        out.print_string(">");
+        out.println();
+        out.print_bool((link = null));
+        out.println();
+    }
+}
+
+class Child extends Base (String label;) [
+    Child() {
+        super(9);
+        label = "child";
+        out.print_string("child constructor ran");
+    }
+] {
+    void inspect_child() {
+        this.inspect();
+        out.print_string("[");
+        out.print_string(label);
+        out.print_string("]");
+        out.println();
+    }
+}
+
+class Main () {
+    int main() {
+        Base object;
+        Child child;
+        object = allocate(Base, ("Ch" + "ild"));
+        child = ((Child) object);
+        child.inspect_child();
+        return 0;
+    }
+}

@@ -1,0 +1,199 @@
+//! Native LO-5 allocation and constructor validation.
+//! The compiler emits these records into read-only data and passes the table
+//! explicitly. The runtime archive also links into reflection-free programs.
+
+use core::ffi::c_void;
+use core::mem::{offset_of, size_of};
+
+use crate::abort::runtime_abort;
+use crate::alloc::lo_alloc;
+use crate::cast::descriptor_is_subtype;
+use crate::descriptors::LO_EMPTY_STRING;
+use crate::exit_codes::EXIT_REFLECT;
+use crate::gc::lo_gc_write_barrier;
+use crate::object::{ClassDescriptor, Object};
+use crate::string_ops;
+
+// Small addresses represent primitive/null tags. Class tags are the actual
+// aligned descriptor pointers, including their linker relocations.
+type TypeTag = *const ClassDescriptor;
+const STRING_TAG: usize = 4;
+const NULL_TAG: usize = 5;
+const FIRST_CLASS_TAG: usize = 8;
+
+#[repr(C)]
+pub(crate) struct ClassTable {
+    count: u32,
+    reserved: u32,
+    entries: [ClassEntry; 0],
+}
+
+#[repr(C)]
+struct ClassEntry {
+    descriptor: *const ClassDescriptor,
+    meta: *const ClassMeta,
+}
+
+#[repr(C)]
+struct ClassMeta {
+    descriptor: *const ClassDescriptor,
+    field_count: u32,
+    method_count: u32,
+    fields: *const FieldMeta,
+    methods: *const c_void,
+    ctor_count: u32,
+    reserved: u32,
+    ctors: *const CtorMeta,
+}
+
+#[repr(C)]
+struct FieldMeta {
+    name: *const u8,
+    name_len: u32,
+    offset: u32,
+    tag: TypeTag,
+}
+
+#[repr(C)]
+struct CtorMeta {
+    arity: u32,
+    reserved: u32,
+    param_tags: *const TypeTag,
+    construct: *const c_void,
+}
+
+// The other half of this ABI is compiler/src/ir/reflect_metadata.rs.
+const _: () = {
+    assert!(offset_of!(ClassTable, entries) == 8);
+    assert!(size_of::<ClassEntry>() == 16);
+    assert!(offset_of!(ClassEntry, meta) == 8);
+    assert!(size_of::<ClassMeta>() == 48);
+    assert!(offset_of!(ClassMeta, field_count) == 8);
+    assert!(offset_of!(ClassMeta, method_count) == 12);
+    assert!(offset_of!(ClassMeta, fields) == 16);
+    assert!(offset_of!(ClassMeta, methods) == 24);
+    assert!(offset_of!(ClassMeta, ctor_count) == 32);
+    assert!(offset_of!(ClassMeta, ctors) == 40);
+    assert!(size_of::<FieldMeta>() == 24);
+    assert!(offset_of!(FieldMeta, name_len) == 8);
+    assert!(offset_of!(FieldMeta, offset) == 12);
+    assert!(offset_of!(FieldMeta, tag) == 16);
+    assert!(size_of::<CtorMeta>() == 24);
+    assert!(offset_of!(CtorMeta, param_tags) == 8);
+    assert!(offset_of!(CtorMeta, construct) == 16);
+};
+
+enum Failure {
+    UnknownClass,
+    TypeMismatch,
+    ArityMismatch,
+    ArgumentTypeMismatch,
+}
+
+#[cold]
+fn abort(failure: Failure) -> ! {
+    let msg = match failure {
+        Failure::UnknownClass => "lo_reflect: unknown class",
+        Failure::TypeMismatch => "lo_reflect: type mismatch",
+        Failure::ArityMismatch => "lo_reflect: arity mismatch",
+        Failure::ArgumentTypeMismatch => "lo_reflect: argument type mismatch",
+    };
+    runtime_abort(msg, EXIT_REFLECT)
+}
+
+/// Read a compiler-emitted static array. A zero count permits a null pointer.
+///
+/// # Safety
+/// For a nonzero count, data must point to that many aligned, immutable elements
+/// in the linked binary's static storage.
+unsafe fn records<T>(data: *const T, len: u32) -> &'static [T] {
+    if len == 0 {
+        &[]
+    } else {
+        core::slice::from_raw_parts(data, len as usize)
+    }
+}
+
+unsafe fn resolve_class(
+    table: *const ClassTable,
+    name: *const Object,
+    wanted: *const ClassDescriptor,
+) -> &'static ClassMeta {
+    let name = string_ops::bytes(name);
+    let entries = table
+        .byte_add(offset_of!(ClassTable, entries))
+        .cast::<ClassEntry>();
+    let entry = records(entries, (*table).count)
+        .iter()
+        .find(|entry| {
+            let descriptor = &*entry.descriptor;
+            name == records(descriptor.name, descriptor.name_len)
+        })
+        .unwrap_or_else(|| abort(Failure::UnknownClass));
+    if !descriptor_is_subtype(entry.descriptor, wanted) {
+        abort(Failure::TypeMismatch);
+    }
+    &*entry.meta
+}
+
+/// Allocate the named class with language defaults.
+///
+/// # Safety
+/// The table and wanted descriptor must be valid compiler-emitted data. Name
+/// must be a live LO String. The caller must have initialized the runtime.
+#[no_mangle]
+pub(crate) unsafe extern "C" fn lo_reflect_allocate(
+    table: *const ClassTable,
+    name: *const Object,
+    wanted: *const ClassDescriptor,
+) -> *mut Object {
+    // Keep only static metadata across lo_alloc, which can move the name.
+    let meta = resolve_class(table, name, wanted);
+    let object = lo_alloc(meta.descriptor);
+    let empty = core::ptr::addr_of!(LO_EMPTY_STRING)
+        .cast_mut()
+        .cast::<Object>();
+    for field in records(meta.fields, meta.field_count) {
+        if field.tag.addr() == STRING_TAG {
+            lo_gc_write_barrier(object, field.offset, empty);
+        }
+    }
+    object
+}
+
+unsafe fn compatible(actual: TypeTag, param: TypeTag) -> bool {
+    actual == param
+        || (param.addr() >= FIRST_CLASS_TAG
+            && (actual.addr() == NULL_TAG
+                || (actual.addr() >= FIRST_CLASS_TAG && descriptor_is_subtype(actual, param))))
+}
+
+/// Validate a constructor request and return the address of its code-pointer cell.
+///
+/// # Safety
+/// The table and wanted descriptor must be valid compiler-emitted data. Name
+/// must be a live LO String. The argument tags must be an array of argc static
+/// tags emitted by the compiler.
+#[no_mangle]
+pub(crate) unsafe extern "C" fn lo_reflect_constructor(
+    table: *const ClassTable,
+    name: *const Object,
+    wanted: *const ClassDescriptor,
+    arg_tags: *const TypeTag,
+    argc: i32,
+) -> *const *const c_void {
+    let meta = resolve_class(table, name, wanted);
+    let argc = u32::try_from(argc).unwrap_or_else(|_| abort(Failure::ArityMismatch));
+    let ctor = records(meta.ctors, meta.ctor_count)
+        .iter()
+        .find(|ctor| ctor.arity == argc)
+        .unwrap_or_else(|| abort(Failure::ArityMismatch));
+    let compatible_args = records(arg_tags, argc)
+        .iter()
+        .zip(records(ctor.param_tags, argc))
+        .all(|(&actual, &param)| compatible(actual, param));
+    if !compatible_args {
+        abort(Failure::ArgumentTypeMismatch);
+    }
+    core::ptr::addr_of!(ctor.construct)
+}

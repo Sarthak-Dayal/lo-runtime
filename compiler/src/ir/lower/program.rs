@@ -5,9 +5,9 @@ use std::collections::HashMap;
 
 use crate::layout::{class_layout, ClassLayout, Target};
 use crate::symbols;
-use crate::type_checker::{ClassTable, TypedProgram};
+use crate::type_checker::{ClassKind, ClassTable, TypedProgram};
 
-use super::{lower_constructor, lower_method, lower_startup};
+use super::{lower_constructor, lower_method, lower_startup, reflect::lower_construct};
 use crate::ir::*;
 
 pub(super) struct Context<'a> {
@@ -27,12 +27,19 @@ pub fn lower_program(
     target: Target,
     debug: DebugMode,
 ) -> Result<CheckedIr, String> {
+    if program.reflection.any() && target != crate::layout::NATIVE {
+        return Err("IR: reflection requires the native target".into());
+    }
     let mut ctx = Context::new(classes, target, debug);
     ctx.declarations(program)?;
     for class in &program.classes {
         for ctor in &class.constructors {
             let function = lower_constructor(&mut ctx, &class.class_name, ctor)?;
             ctx.ir.functions.push(function);
+            if program.reflection.new_instance && class.kind == ClassKind::User {
+                let construct = lower_construct(&mut ctx, &class.class_name, ctor)?;
+                ctx.ir.functions.push(construct);
+            }
         }
         for method in &class.methods {
             let function = lower_method(&mut ctx, &class.class_name, method)?;
@@ -108,6 +115,20 @@ impl<'a> Context<'a> {
                 .insert(name.clone(), class_layout(self.target, self.classes, name));
         }
         crate::ir::statics::define_static_data(&mut self.ir, self.classes, self.target)?;
+        if program.reflection.allocate {
+            self.ir.runtime_function("lo_reflect_allocate")?;
+        }
+        if program.reflection.new_instance {
+            self.ir.runtime_function("lo_reflect_constructor")?;
+        }
+        if program.reflection.any() {
+            reflect_metadata::define(
+                &mut self.ir,
+                self.classes,
+                &self.layouts,
+                program.reflection.new_instance,
+            )?;
+        }
         let startup = self
             .ir
             .declare_callable("lo_entry", vec![], Some(IrType::Int32))?;

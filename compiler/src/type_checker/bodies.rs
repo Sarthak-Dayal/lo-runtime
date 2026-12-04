@@ -3,10 +3,12 @@
 mod calls;
 mod expressions;
 
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 
 use super::class_table::check_type_reference;
 use super::declarations::check_not_reserved_var_name;
+use super::typed_ast::ReflectionUses;
 use super::{
     BindingInfo, ClassTable, ErrorCode, TypeError, TypedClassDecl, TypedConstructor,
     TypedMethodBody, TypedMethodDecl, TypedProgram, TypedStmt, TypedVar,
@@ -96,6 +98,7 @@ fn resolve_name(
 struct BodyCtx<'a> {
     class_name: &'a str,
     return_type: &'a Type,
+    reflection: &'a Cell<ReflectionUses>,
     in_loop: bool,
     in_constructor: bool,
 }
@@ -142,6 +145,7 @@ pub(super) fn check_bodies(
     table: &ClassTable,
 ) -> Result<TypedProgram, TypeError> {
     let mut typed_classes = Vec::with_capacity(program.classes.len());
+    let reflection = Cell::default();
 
     for class in &program.classes {
         let info = table.get(&class.class_name).unwrap();
@@ -166,6 +170,7 @@ pub(super) fn check_bodies(
             let ctx = BodyCtx {
                 class_name: &class.class_name,
                 return_type: &method.return_type,
+                reflection: &reflection,
                 in_loop: false,
                 in_constructor: false,
             };
@@ -218,13 +223,14 @@ pub(super) fn check_bodies(
                         "constructor body must contain a delegation, a declaration, or at least one statement"));
                 }
                 let scope = Scope::build(&ctor.formals, &ctor.body.locals, table)?;
-                let typed_delegation = check_delegation(ctor, &class.class_name, &scope, table)?;
                 let ctx = BodyCtx {
                     class_name: &class.class_name,
                     return_type: &Type::Void,
+                    reflection: &reflection,
                     in_loop: false,
                     in_constructor: true,
                 };
+                let typed_delegation = check_delegation(ctor, &scope, &ctx, table)?;
                 let mut typed_stmts = Vec::with_capacity(ctor.body.stmts.len());
                 for stmt in &ctor.body.stmts {
                     typed_stmts.push(check_stmt(stmt, &scope, &ctx, table)?);
@@ -254,6 +260,7 @@ pub(super) fn check_bodies(
 
     Ok(TypedProgram {
         classes: typed_classes,
+        reflection: reflection.into_inner(),
     })
 }
 

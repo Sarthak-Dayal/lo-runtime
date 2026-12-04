@@ -287,10 +287,11 @@ pub(super) fn check_delegation_cycle(
 
 pub(super) fn check_delegation(
     ctor: &ConstructorDecl,
-    class_name: &str,
     scope: &Scope,
+    ctx: &BodyCtx,
     table: &ClassTable,
 ) -> Result<Option<TypedDelegation>, TypeError> {
+    let class_name = ctx.class_name;
     let info = table.get(class_name).unwrap();
     let inheriting = info.parent.is_some();
 
@@ -325,14 +326,8 @@ pub(super) fn check_delegation(
                         format!("'{}' has no constructor of arity {}", parent, args.len()),
                     )
                 })?;
-            let ctx = BodyCtx {
-                class_name,
-                return_type: &Type::Void,
-                in_loop: false,
-                in_constructor: true,
-            };
             let typed_actuals =
-                check_actuals(&target.params, args, scope, &ctx, table, *line, parent)?;
+                check_actuals(&target.params, args, scope, ctx, table, *line, parent)?;
             Ok(Some(TypedDelegation::SuperCall {
                 actuals: typed_actuals,
                 line: *line,
@@ -354,14 +349,8 @@ pub(super) fn check_delegation(
                         ),
                     )
                 })?;
-            let ctx = BodyCtx {
-                class_name,
-                return_type: &Type::Void,
-                in_loop: false,
-                in_constructor: true,
-            };
             let typed_actuals =
-                check_actuals(&target.params, args, scope, &ctx, table, *line, class_name)?;
+                check_actuals(&target.params, args, scope, ctx, table, *line, class_name)?;
             Ok(Some(TypedDelegation::ThisCall {
                 actuals: typed_actuals,
                 line: *line,

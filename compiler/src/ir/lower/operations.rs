@@ -28,7 +28,7 @@ impl Builder<'_, '_> {
         self.invoke(CallTarget::Direct(symbol), sig, args, line)
     }
 
-    fn invoke(
+    pub(super) fn invoke(
         &mut self,
         target: CallTarget,
         signature: SignatureId,

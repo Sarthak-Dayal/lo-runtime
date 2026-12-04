@@ -20,6 +20,8 @@ pub enum TokenKind {
     KwSuper,
     KwNull,
     KwNew,
+    KwAllocate,
+    KwNewInstance,
     KwReturn,
     KwIf,
     KwElse,

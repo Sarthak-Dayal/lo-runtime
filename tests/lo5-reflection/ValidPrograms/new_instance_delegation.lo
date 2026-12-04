@@ -1,0 +1,44 @@
+// Exercise zero-argument construction, this/super delegation and implicit constructors.
+// main method return value: 0
+
+class Base (int value; String label;) [
+    Base(int start) { value = start; }
+] {
+    int total() { return value; }
+    String text() { return label; }
+}
+
+class Child extends Base (int extra;) [
+    Child() { this(12); }
+    Child(int start) {
+        super(start);
+        extra = 3;
+    }
+] {
+    int score() { return (this.total() + extra); }
+}
+
+class Implicit (int amount;) {
+    int read() { return amount; }
+}
+
+class Main () {
+    int main() {
+        Base base;
+        Child child, ordinary;
+        Implicit implicit;
+        base = new_instance(Base, "Child");
+        child = ((Child) base);
+        ordinary = new Child(12);
+        implicit = new_instance(Implicit, "Implicit", 7);
+        out.print_bool((child.score() = ordinary.score()));
+        out.println();
+        out.print_int(child.score());
+        out.println();
+        out.print_bool((child.text() = ""));
+        out.println();
+        out.print_int(implicit.read());
+        out.println();
+        return 0;
+    }
+}

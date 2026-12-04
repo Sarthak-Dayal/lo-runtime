@@ -128,6 +128,9 @@ impl<'p> Interp<'p> {
                 let id = self.construct(class, vals)?;
                 Ok(Value::Obj(Some(id)))
             }
+            TypedExpr::ReflectConstruct { .. } => {
+                Err(Signal::Abort(AbortKind::ReflectionUnsupported))
+            }
             TypedExpr::Call(call) => self.eval_call(call, frame),
             TypedExpr::Unop { op, operand, .. } => {
                 let v = self.eval_expr(operand, frame)?;

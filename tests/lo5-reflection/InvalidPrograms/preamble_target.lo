@@ -1,0 +1,10 @@
+// The requested type must be a user class.
+// expected compile error: E_REFLECT_TARGET_TYPE
+
+class Main () {
+    int main() {
+        Output value;
+        value = allocate(Output, "Output");
+        return 0;
+    }
+}
