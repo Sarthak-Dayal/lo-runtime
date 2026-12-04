@@ -140,8 +140,8 @@ The remaining frontend work builds on `lo5/rahik-invoke`, which includes
 
 1. **Reflection frontend:** parse and type-check `reflect`, `getfield`, and
    `setfield`; inject `ReflectInfo` only when referenced, with the ten query
-   signatures from the specification. This is the current increment.
-2. **ReflectInfo execution:** add native lowering and runtime query helpers,
+   signatures from the specification. Implemented in the frontend PR.
+2. **ReflectInfo execution (this PR):** native lowering and runtime query helpers,
    including metadata emission for programs that introspect without `invoke`.
    The hidden metadata pointer refers to static data, not the receiver, and
    must not be scanned as a GC root.
@@ -150,10 +150,14 @@ The remaining frontend work builds on `lo5/rahik-invoke`, which includes
    serializer round trip with shared references and a cycle. Preserve existing
    native/WASM behavior for programs that do not use reflection.
 
-At this stage `--check` accepts the new forms. Native compilation of them
-fails explicitly with `E_REFLECT_UNIMPLEMENTED` until their lowering lands;
-WASM and the interpreter reject reflection with `E_REFLECT_UNSUPPORTED_TARGET`.
-Existing `allocate`, `new_instance`, and `invoke` execution remains available.
+`reflect` and all ten ReflectInfo queries now execute natively. `--check` also
+accepts `getfield` and `setfield`, whose native compilation still fails with
+`E_REFLECT_UNIMPLEMENTED` until the field-access PR lands. WASM and the interpreter
+reject reflection with `E_REFLECT_UNSUPPORTED_TARGET`. Existing `allocate`,
+`new_instance`, and `invoke` execution remains available.
+
+See [LO-5 implementation status](../planning/lo-5-reflection/implementation-status.md)
+for ownership, completed work, and the remaining integration tasks.
 
 The revision decision is that **a null `invoke` receiver exits 102**, after
 all operands have been evaluated. The invocation runtime and its existing side-effect-order test now use 102.

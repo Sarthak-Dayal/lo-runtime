@@ -1,0 +1,14 @@
+// Empty metadata arrays and a root class with no parent.
+// main method return value: 0
+class Empty () { }
+class Main () {
+    int main() {
+        ReflectInfo info;
+        info = reflect(new Empty());
+        out.print_string(info.class_name()); out.println();
+        out.print_bool((info.parent_name() = "")); out.println();
+        out.print_int(info.field_count()); out.println();
+        out.print_int(info.method_count()); out.println();
+        return 0;
+    }
+}

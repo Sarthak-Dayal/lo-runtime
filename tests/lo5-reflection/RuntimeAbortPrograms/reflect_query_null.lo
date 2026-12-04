@@ -1,0 +1,3 @@
+// expected exit code: 102
+class Box (int x;) { int f(int v) { return v; } }
+class Main () { int main() { ReflectInfo r; r = null; return r.field_count(); } }

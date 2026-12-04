@@ -1,0 +1,3 @@
+// expected exit code: 140
+class Box (int x;) { int f(int v) { return v; } }
+class Main () { int main() { return (reflect(null)).field_count(); } }

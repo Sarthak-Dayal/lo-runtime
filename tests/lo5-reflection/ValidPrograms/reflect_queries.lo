@@ -1,0 +1,41 @@
+// All ten queries, without invoke: inherited fields and overridden method slots.
+// main method return value: 0
+class Parent (int id; bool enabled;) {
+    int value(int x) { return x; }
+    void empty() { ; }
+}
+class Child extends Parent (String label; Parent next;) [
+    Child() { super(1, true); }
+] {
+    int value(int x) { return (x + 1); }
+    Child mixed(bool b, String s, Parent p) { return this; }
+}
+class Main () {
+    int main() {
+        Parent p; ReflectInfo info; int i; int j;
+        p = new Child(); info = reflect(p);
+        out.print_string(info.class_name()); out.println();
+        out.print_string(info.parent_name()); out.println();
+        out.print_int(info.field_count()); out.println();
+        i = 0;
+        while ((i < info.field_count())) {
+            out.print_string(info.field_name(i)); out.print_string(":");
+            out.print_string(info.field_type(i)); out.println(); i = (i + 1);
+        }
+        out.print_int(info.method_count()); out.println();
+        i = 0;
+        while ((i < info.method_count())) {
+            out.print_string(info.method_name(i)); out.print_string(":");
+            out.print_string(info.method_return(i)); out.print_string(":");
+            out.print_int(info.method_arity(i)); out.println();
+            j = 0;
+            while ((j < info.method_arity(i))) {
+                out.print_string(info.method_param_type(i, j)); out.println(); j = (j + 1);
+            }
+            i = (i + 1);
+        }
+        info = reflect(new Parent(0, false));
+        out.print_bool((info.parent_name() = "")); out.println();
+        return 0;
+    }
+}

@@ -1,0 +1,16 @@
+Child
+Parent
+4
+id:int
+enabled:bool
+label:String
+next:Parent
+3
+value:int:1
+int
+empty:void:0
+mixed:Child:3
+bool
+String
+Parent
+true

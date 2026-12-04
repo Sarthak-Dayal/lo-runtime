@@ -28,7 +28,7 @@ pub(super) fn define(
         let prefix = format!("lo_reflect_class_{}_{class}", class.len());
         let layout = &layouts[class];
         let fields = field_records(program, &prefix, layout)?;
-        let (method_count, methods) = if uses.invoke {
+        let (method_count, methods) = if uses.invoke || uses.reflect_info {
             (
                 count_items(info.vtable.len())?,
                 method_records(program, &prefix, info)?,
