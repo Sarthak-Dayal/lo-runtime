@@ -1,0 +1,52 @@
+// FSD test 4: a reference field set through setfield keeps its object alive and
+// identical across collections; name and value expressions allocate.
+// main method return value: 0
+// gc stress heap: 2048
+
+class Item (int v;) { }
+
+class Special extends Item (int w;) [
+    Special() { super(0); }
+] { }
+
+class Holder (Item item; int marker;) { }
+
+class Main () {
+    int main() {
+        Holder h;
+        Special kept, s;
+        Item junk;
+        int i, matches;
+        h = new Holder(null, 3);
+        kept = allocate(Special, "Special");
+        setfield(int, kept, "v", 77);
+        setfield(Item, h, ("it" + "em"), kept);
+        kept = null;
+        i = 0;
+        matches = 0;
+        while ((i < 200)) {
+            junk = new Item(i);
+            s = allocate(Special, ("Spec" + "ial"));
+            if ((getfield(int, getfield(Item, h, "item"), "v") = 77)) {
+                matches = (matches + 1);
+            } else {
+                return 31;
+            }
+            i = (i + 1);
+        }
+        out.print_int(matches);
+        out.println();
+        s = allocate(Special, "Special");
+        setfield(int, s, "v", 5);
+        setfield(Item, h, ("it" + "em"), s);
+        junk = new Item(0);
+        out.print_bool((getfield(Item, h, "item") = s));
+        out.println();
+        setfield(Item, h, "item", null);
+        out.print_bool((getfield(Item, h, "item") = null));
+        out.println();
+        out.print_int(getfield(int, h, "marker"));
+        out.println();
+        return 0;
+    }
+}

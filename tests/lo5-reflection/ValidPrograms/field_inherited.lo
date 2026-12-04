@@ -1,0 +1,29 @@
+// Inherited fields are found through a child object, and lookup uses the
+// receiver's runtime class even when its static type is the parent.
+// main method return value: 0
+
+class Base (int id;) { }
+
+class Child extends Base (int extra;) [
+    Child() { super(0); }
+] {
+    int sum() { return (id + extra); }
+}
+
+class Main () {
+    int main() {
+        Child c;
+        Base b;
+        c = allocate(Child, "Child");
+        setfield(int, c, "id", 5);
+        setfield(int, c, "extra", 6);
+        out.print_int(c.sum());
+        out.println();
+        out.print_int(getfield(int, c, "id"));
+        out.println();
+        b = c;
+        out.print_int(getfield(int, b, "extra"));
+        out.println();
+        return 0;
+    }
+}

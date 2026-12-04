@@ -1,0 +1,25 @@
+// String fields: read, write a computed String, and read allocate's "" default.
+// main method return value: 0
+
+class Note (String text; int n;) {
+    String get() { return text; }
+}
+
+class Main () {
+    int main() {
+        Note a, b;
+        a = new Note("hello", 1);
+        out.print_string(getfield(String, a, "text"));
+        out.println();
+        setfield(String, a, "text", ("wor" + "ld"));
+        out.print_string(a.get());
+        out.println();
+        b = allocate(Note, "Note");
+        out.print_bool((getfield(String, b, "text") = ""));
+        out.println();
+        setfield(String, b, "text", "");
+        out.print_bool((b.get() = ""));
+        out.println();
+        return 0;
+    }
+}
