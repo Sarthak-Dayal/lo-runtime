@@ -318,10 +318,10 @@ mod tests {
     }
 
     #[test]
-    fn incomplete_native_forms_fail_explicitly_before_ir_generation() {
-        for body in [
-            "Box b; return getfield(int, b, \"count\");",
-            "Box b; setfield(int, b, \"count\", 3); return 0;",
+    fn getfield_lowers_and_setfield_still_fails_before_ir_generation() {
+        for (body, lowers) in [
+            ("Box b; return getfield(int, b, \"count\");", true),
+            ("Box b; setfield(int, b, \"count\", 3); return 0;", false),
         ] {
             let (typed, table) = check(&with_body(body)).unwrap();
             let result = crate::ir::lower::lower_program(
@@ -330,7 +330,13 @@ mod tests {
                 crate::layout::NATIVE,
                 crate::ir::DebugMode::default(),
             );
-            assert!(matches!(result, Err(message) if message.contains("E_REFLECT_UNIMPLEMENTED")));
+            if lowers {
+                assert!(result.is_ok());
+            } else {
+                assert!(
+                    matches!(result, Err(message) if message.contains("E_REFLECT_UNIMPLEMENTED"))
+                );
+            }
         }
     }
 

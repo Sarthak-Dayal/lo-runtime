@@ -14,7 +14,8 @@ pub use errors::{ErrorCode, TypeError};
 pub use typed_ast::{
     BindingInfo, CastDirection, ClassKind, MethodResolution, ReflectionUses, TypedClassDecl,
     TypedConstructor, TypedDelegation, TypedExpr, TypedMethodBody, TypedMethodCall,
-    TypedMethodDecl, TypedObjName, TypedProgram, TypedReflectInvoke, TypedStmt, TypedVar,
+    TypedMethodDecl, TypedObjName, TypedProgram, TypedReflectField, TypedReflectInvoke, TypedStmt,
+    TypedVar,
 };
 
 use crate::ast::Program;

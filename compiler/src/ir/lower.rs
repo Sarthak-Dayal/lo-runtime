@@ -513,10 +513,7 @@ impl<'ctx, 'ast> Builder<'ctx, 'ast> {
                 self.allocate(class, args, *line)?
             }
             TypedExpr::Reflect(receiver, line) => self.reflect_info(receiver, *line)?,
-            TypedExpr::GetField(_) => return Err(
-                "[E_REFLECT_UNIMPLEMENTED] reflection expression lowering is not implemented yet"
-                    .into(),
-            ),
+            TypedExpr::GetField(field) => self.reflect_getfield(field)?,
             TypedExpr::ReflectConstruct {
                 class,
                 name,

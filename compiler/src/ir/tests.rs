@@ -1748,3 +1748,57 @@ fn reflect_info_helpers_do_not_leak_into_nonreflection_programs() {
     assert!(typed_only.find_symbol("lo_reflect_class_name").is_some());
     assert!(typed_only.find_symbol("lo_reflect_class").is_none());
 }
+
+fn direct_calls(program: &ProgramIr, symbol: &str) -> Vec<String> {
+    function(program, symbol)
+        .blocks
+        .iter()
+        .flat_map(|b| &b.instructions)
+        .filter_map(|i| match i.kind {
+            InstructionKind::Call {
+                target: CallTarget::Direct(s),
+                ..
+            } => Some(program.symbols[s.0].name.clone()),
+            _ => None,
+        })
+        .filter(|name| name.starts_with("lo_reflect_"))
+        .collect()
+}
+
+#[test]
+fn getfield_lowers_to_one_typed_helper_call_each() {
+    let p = lowered(
+        "class Node (int count; bool on; String label; Node next;) { }
+        class Main () { int main() {
+            Node o; int c; bool b; String s; Node n;
+            o = new Node(1, true, \"x\", null);
+            c = getfield(int, o, \"count\");
+            b = getfield(bool, o, \"on\");
+            s = getfield(String, o, \"label\");
+            n = getfield(Node, o, \"next\");
+            return c;
+        } }",
+        DebugMode::Off,
+    );
+    assert_eq!(
+        direct_calls(&p, "lo_method_4_Main_4_main"),
+        [
+            "lo_reflect_getfield_int",
+            "lo_reflect_getfield_bool",
+            "lo_reflect_getfield_ref",
+            "lo_reflect_getfield_ref",
+        ]
+    );
+}
+
+#[test]
+fn getfield_helpers_are_declared_only_when_used() {
+    let get_only = lowered(
+        "class Box (int count;) { }
+        class Main () { int main() { return getfield(int, new Box(1), \"count\"); } }",
+        DebugMode::Off,
+    );
+    assert!(get_only.find_symbol("lo_reflect_getfield_int").is_some());
+    let plain = lowered("class Main () { int main() { return 0; } }", DebugMode::Off);
+    assert!(plain.find_symbol("lo_reflect_getfield_int").is_none());
+}

@@ -7,7 +7,8 @@ use crate::layout::{class_layout, ClassLayout, Target};
 use crate::symbols;
 use crate::type_checker::{ClassKind, ClassTable, TypedProgram};
 
-use super::{lower_constructor, lower_method, lower_startup, reflect::lower_construct};
+use super::reflect::{lower_construct, GETFIELD_HELPERS};
+use super::{lower_constructor, lower_method, lower_startup};
 use crate::ir::*;
 
 pub(super) struct Context<'a> {
@@ -29,11 +30,6 @@ pub fn lower_program(
 ) -> Result<CheckedIr, String> {
     if program.reflection.any() && target != crate::layout::NATIVE {
         return Err("IR: reflection requires the native target".into());
-    }
-    if program.reflection.getfield || program.reflection.setfield {
-        return Err(
-            "[E_REFLECT_UNIMPLEMENTED] field-access native lowering is not implemented yet".into(),
-        );
     }
     let mut ctx = Context::new(classes, target, debug);
     ctx.declarations(program)?;
@@ -132,6 +128,11 @@ impl<'a> Context<'a> {
         }
         if program.reflection.invoke {
             self.ir.runtime_function("lo_reflect_method")?;
+        }
+        if program.reflection.getfield {
+            for helper in GETFIELD_HELPERS {
+                self.ir.runtime_function(helper)?;
+            }
         }
         if program.reflection.any() {
             reflect_metadata::define(
