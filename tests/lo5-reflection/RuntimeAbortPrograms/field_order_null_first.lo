@@ -1,0 +1,10 @@
+// A null receiver is reported before an unknown field name.
+// expected exit code: 102
+class Box (int count;) { }
+class Main () {
+    int main() {
+        Box b;
+        b = null;
+        return getfield(int, b, "nope");
+    }
+}

@@ -116,7 +116,8 @@ reject reflection with `E_REFLECT_UNSUPPORTED_TARGET`. Existing `allocate`,
 See [LO-5 implementation status](../planning/lo-5-reflection/implementation-status.md)
 for ownership, completed work, and the remaining integration tasks.
 
-The revision decision is that **a null `invoke` receiver exits 102**, after
-all operands have been evaluated. The invocation runtime and its existing side-effect-order test now use 102.
-Other reflective validation failures retain 140. ReflectInfo query
+The revision decision is that **a null `invoke`, `getfield` or `setfield`
+receiver exits 102**, after all operands have been evaluated, like ordinary
+null dispatch. `reflect(null)` and the other reflective validation failures
+retain 140. ReflectInfo query
 calls on null use the ordinary null-method-call behavior (102).

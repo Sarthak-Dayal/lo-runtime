@@ -6,9 +6,32 @@ use crate::ir::{
     Terminator, GENERATED_LINE,
 };
 use crate::symbols;
-use crate::type_checker::{TypedConstructor, TypedExpr, TypedReflectInvoke};
+use crate::type_checker::{TypedConstructor, TypedExpr, TypedReflectField, TypedReflectInvoke};
 
 use super::{byte_length, value_type, Builder, Context};
+
+/// getfield and setfield helpers, indexed by the requested type's IR kind:
+/// Int32, Bool, then Ref (String or class).
+pub(super) const GETFIELD_HELPERS: [&str; 3] = [
+    "lo_reflect_getfield_int",
+    "lo_reflect_getfield_bool",
+    "lo_reflect_getfield_ref",
+];
+pub(super) const SETFIELD_HELPERS: [&str; 3] = [
+    "lo_reflect_setfield_int",
+    "lo_reflect_setfield_bool",
+    "lo_reflect_setfield_ref",
+];
+
+fn field_helper(helpers: [&'static str; 3], target: &Type) -> Result<&'static str, String> {
+    let [int, bool, reference] = helpers;
+    match value_type(target)? {
+        IrType::Int32 => Ok(int),
+        IrType::Bool => Ok(bool),
+        IrType::Ref => Ok(reference),
+        other => Err(format!("IR: field access cannot request {other:?}")),
+    }
+}
 
 pub(super) fn lower_construct(
     ctx: &mut Context<'_>,
@@ -182,5 +205,51 @@ impl Builder<'_, '_> {
         let mut args = vec![receiver];
         args.extend(values);
         Ok(self.invoke(CallTarget::Indirect(code), signature, args, line))
+    }
+
+    /// Receiver, then name, then a call to the typed helper, which validates
+    /// and reads. The requested type goes in a one-element static tag array.
+    pub(super) fn reflect_getfield(
+        &mut self,
+        field: &TypedReflectField,
+    ) -> Result<Operand, String> {
+        let helper = field_helper(GETFIELD_HELPERS, &field.target)?;
+        let receiver = self.expression(&field.receiver)?;
+        let name = self.expression(&field.name)?;
+        let args = self.field_arguments(&field.target, receiver, name)?;
+        self.runtime_value(helper, args, field.line)
+    }
+
+    /// Receiver, name and value, then a call to the typed helper, which
+    /// validates, checks the value's class and writes through the barrier.
+    pub(super) fn reflect_setfield(
+        &mut self,
+        field: &TypedReflectField,
+        value: &TypedExpr,
+    ) -> Result<(), String> {
+        let helper = field_helper(SETFIELD_HELPERS, &field.target)?;
+        let receiver = self.expression(&field.receiver)?;
+        let name = self.expression(&field.name)?;
+        let value = self.expression(value)?;
+        let mut args = self.field_arguments(&field.target, receiver, name)?;
+        args.push(value);
+        self.runtime(helper, args, field.line)?;
+        Ok(())
+    }
+
+    fn field_arguments(
+        &mut self,
+        target: &Type,
+        receiver: Operand,
+        name: Operand,
+    ) -> Result<Vec<Operand>, String> {
+        let tags = reflect_metadata::argument_tags(&mut self.ctx.ir, &[Some(target.clone())])?;
+        let table = self.ctx.symbol(symbols::REFLECTION_CLASSES)?;
+        Ok(vec![
+            Operand::Symbol(table),
+            receiver,
+            name,
+            Operand::Symbol(tags),
+        ])
     }
 }

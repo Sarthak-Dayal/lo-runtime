@@ -1,0 +1,16 @@
+// FSD test 8: setfield through the supertype Serial cannot store a plain Serial
+// into a Node-typed field.
+// expected exit code: 140
+class Serial () { }
+class Node extends Serial (Node next;) [ Node() { super(); } ] { }
+class Main () {
+    int main() {
+        Node o;
+        Serial s;
+        o = allocate(Node, "Node");
+        s = allocate(Serial, "Serial");
+        setfield(Serial, o, "next", s);
+        out.print_string("written");
+        return 0;
+    }
+}

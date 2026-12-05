@@ -50,6 +50,28 @@ const REFLECTION_FUNCTIONS: &[RuntimeFunction] = &[
         Some(Ptr),
     ),
     RuntimeFunction::new("lo_reflect_method", &[Ptr, Ref, Ref, Ptr, Int32], Some(Ptr)),
+    RuntimeFunction::new(
+        "lo_reflect_getfield_int",
+        &[Ptr, Ref, Ref, Ptr],
+        Some(Int32),
+    ),
+    RuntimeFunction::new(
+        "lo_reflect_getfield_bool",
+        &[Ptr, Ref, Ref, Ptr],
+        Some(Bool),
+    ),
+    RuntimeFunction::new("lo_reflect_getfield_ref", &[Ptr, Ref, Ref, Ptr], Some(Ref)),
+    RuntimeFunction::new(
+        "lo_reflect_setfield_int",
+        &[Ptr, Ref, Ref, Ptr, Int32],
+        None,
+    ),
+    RuntimeFunction::new(
+        "lo_reflect_setfield_bool",
+        &[Ptr, Ref, Ref, Ptr, Bool],
+        None,
+    ),
+    RuntimeFunction::new("lo_reflect_setfield_ref", &[Ptr, Ref, Ref, Ptr, Ref], None),
 ];
 
 pub struct RuntimeFunction {

@@ -1,0 +1,12 @@
+// A requested class must be the field's declared class or one of its ancestors.
+// expected exit code: 140
+class Serial () { }
+class Node extends Serial (Node next;) [ Node() { super(); } ] { }
+class SubNode extends Node () [ SubNode() { super(); } ] { }
+class Main () {
+    int main() {
+        SubNode s;
+        s = getfield(SubNode, allocate(Node, "Node"), "next");
+        return 0;
+    }
+}

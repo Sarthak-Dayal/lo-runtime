@@ -1,0 +1,33 @@
+// FSD test 3: int and bool fields round-trip through computed names, and the
+// neighbouring slots are untouched.
+// main method return value: 0
+
+class Counter (int before; int count; bool on; int after;) {
+    int sum() { return ((before + count) + after); }
+    bool flag() { return on; }
+}
+
+class Main () {
+    int main() {
+        Counter c;
+        c = new Counter(7, 1, false, 9);
+        setfield(int, c, ("co" + "unt"), 42);
+        setfield(bool, c, ("o" + "n"), true);
+        out.print_int(getfield(int, c, "count"));
+        out.println();
+        out.print_bool(getfield(bool, c, "on"));
+        out.println();
+        out.print_int(getfield(int, c, "before"));
+        out.println();
+        out.print_int(getfield(int, c, "after"));
+        out.println();
+        out.print_int(c.sum());
+        out.println();
+        out.print_bool(c.flag());
+        out.println();
+        setfield(bool, c, "on", false);
+        out.print_bool(getfield(bool, c, "on"));
+        out.println();
+        return 0;
+    }
+}

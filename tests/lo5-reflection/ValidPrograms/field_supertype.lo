@@ -1,0 +1,33 @@
+// FSD test 10: a Node-typed field is read and written through the requested
+// supertype Serial; null is accepted for a class-typed field.
+// main method return value: 0
+
+class Serial () { }
+
+class Node extends Serial (Node next;) [
+    Node() { super(); }
+] { }
+
+class Main () {
+    int main() {
+        Node o, n, m, back;
+        Serial s;
+        o = allocate(Node, "Node");
+        n = allocate(Node, "Node");
+        m = allocate(Node, "Node");
+        setfield(Node, o, "next", n);
+        s = getfield(Serial, o, "next");
+        back = getfield(Node, o, "next");
+        out.print_bool((back = n));
+        out.println();
+        out.print_bool((s = null));
+        out.println();
+        setfield(Serial, o, "next", m);
+        out.print_bool((getfield(Node, o, "next") = m));
+        out.println();
+        setfield(Serial, o, "next", null);
+        out.print_bool((getfield(Node, o, "next") = null));
+        out.println();
+        return 0;
+    }
+}

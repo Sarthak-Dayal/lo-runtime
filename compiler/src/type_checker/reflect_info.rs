@@ -318,7 +318,7 @@ mod tests {
     }
 
     #[test]
-    fn incomplete_native_forms_fail_explicitly_before_ir_generation() {
+    fn field_forms_lower_on_the_native_target() {
         for body in [
             "Box b; return getfield(int, b, \"count\");",
             "Box b; setfield(int, b, \"count\", 3); return 0;",
@@ -330,7 +330,7 @@ mod tests {
                 crate::layout::NATIVE,
                 crate::ir::DebugMode::default(),
             );
-            assert!(matches!(result, Err(message) if message.contains("E_REFLECT_UNIMPLEMENTED")));
+            assert!(result.is_ok(), "{:?}", result.err());
         }
     }
 

@@ -1,0 +1,25 @@
+// setfield evaluates the name and then the value before rejecting a null receiver.
+// expected exit code: 102
+
+class Box (int count;) { }
+
+class Main () {
+    String name() {
+        out.print_string("name");
+        out.println();
+        return "count";
+    }
+
+    int value() {
+        out.print_string("value");
+        out.println();
+        return 3;
+    }
+
+    int main() {
+        Box b;
+        b = null;
+        setfield(int, b, this.name(), this.value());
+        return 0;
+    }
+}

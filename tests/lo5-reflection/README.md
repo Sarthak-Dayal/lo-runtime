@@ -8,6 +8,10 @@ class name are live. The `invoke_*` cases cover dynamic dispatch through a
 parent-typed receiver, inherited methods, int/bool/String/class returns, the
 void statement form, null and subclass arguments, and eight arguments with
 collection inside the callee.
+The `field_*` cases cover getfield and setfield on int, bool, String and class
+fields: computed names, neighbouring slots left intact, inherited fields
+through a parent-typed receiver, a Node field read and written through the
+supertype Serial, and a field-held object kept alive across collections.
 
 `RuntimeAbortPrograms/` checks exact status, stdout, and stderr for missing
 classes, excluded preamble classes, incompatible requested types, invalid
@@ -16,6 +20,9 @@ the name and both actual arguments are evaluated before the class type check.
 The `invoke_*` aborts cover a null receiver (after every operand's side
 effects, exit 102), an unknown method, a requested-type mismatch, wrong arity, and an
 argument whose static type is not a subtype of the parameter.
+The `field_*` aborts cover a null receiver after the name and value
+are evaluated (exit 102), and, with exit 140, an unknown field, primitive and class requested-type
+mismatches, a value whose class does not fit the field, and the check order.
 
 `InvalidPrograms/` checks the static target-type and name-expression rules.
 
