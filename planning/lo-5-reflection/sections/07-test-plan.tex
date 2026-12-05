@@ -56,7 +56,8 @@
   Calls invoke on a null receiver, with arguments that have visible side
   effects (e.g.\ printing); a separate run calls \code{reflect(null)}. &
   The argument side effects occur left to right, then the program aborts with
-  exit code 140 (null receiver); \code{reflect(null)} aborts the same way. \\
+  exit code 102 and \code{lo\_reflect: null receiver}; \code{reflect(null)}
+  aborts with exit code 140 and the same message. \\
 \midrule
 10. Supertype Field Access &
   With field next declared Node (Node extends Serial), prints

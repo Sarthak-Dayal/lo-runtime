@@ -36,9 +36,11 @@ After operand evaluation completes, the runtime validates in this order:
     that the value is null or that its runtime class is the field's declared
     type or a subclass of it.
 \end{enumerate}
-If any validation step fails, execution aborts immediately with exit status
-140 and writes a diagnostic of the form \code{lo\_reflect: <reason>} to
-standard error. No field is written, no method body runs, and no object is
+If any validation step fails, execution aborts immediately and writes a
+diagnostic of the form \code{lo\_reflect: <reason>} to standard error. A null
+receiver for invoke, getfield or setfield exits with status 102, the same as an
+ordinary method call on null; reflect(null) and every other failure exit with
+status 140. No field is written, no method body runs, and no object is
 allocated before validation passes. ReflectInfo query indices start at 0, and
 an out-of-range index also aborts with 140. Fields are listed inherited-first
 in declaration order; methods are listed in vtable order. Calling a query on a

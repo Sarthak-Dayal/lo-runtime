@@ -67,9 +67,10 @@ Shared Runtime: Invocation \& Construction & Moderate &
 \midrule
 Shared Runtime: Aborts \& GC & Minor &
   A dedicated abort helper prints \code{lo\_reflect: <reason>} and exits
-  with 140 for every reflective failure, including a null receiver for
-  invoke, getfield, setfield and reflect; it is registered in
-  \code{error-codes.md}. Helpers that allocate root their own pointers. No
+  with 102 for a null invoke, getfield or setfield receiver (the ordinary
+  null-dispatch code) and with 140 for every other reflective failure,
+  including reflect(null); 140 is registered in the exit-code table of
+  \code{runtime-abi.md}. Helpers that allocate root their own pointers. No
   core entry point, object header or collector changes. \\
 \midrule
 DWARF Emission & None &
