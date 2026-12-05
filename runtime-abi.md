@@ -243,13 +243,13 @@ A summary of all native exit codes emitted by the runtime, for cross-reference:
 | Code | Trigger | Emitting function |
 |------|---------|-------------------|
 | 101 | Cast failure | `lo_cast_check` (§3.5) |
-| 102 | Null receiver at method dispatch | `lo_abort_null_receiver` (codegen-emitted call); `lo_reflect_method` for a null `invoke` receiver (§5.1) |
+| 102 | Null receiver at method dispatch, including LO-5 `invoke`, `getfield` and `setfield` | `lo_abort_null_receiver` (codegen-emitted call); `lo_reflect_*` helpers (§5.1, §5.3) |
 | 110 | `read_int` malformed token | `lo_read_int` (§3.7) |
 | 111 | `read_int` end of input | `lo_read_int` (§3.7) |
 | 112 | `read_bool` invalid token | `lo_read_bool` (§3.7) |
 | 120 | `string_repeat` negative count | `lo_string_repeat` (§3.2) |
 | 137 | Heap exhausted | `lo_alloc` (§3.1) |
-| 140 | LO-5 reflection validation failure (`lo_reflect: <reason>`), native only | `lo_reflect_*` helpers (§5.1–5.3), except a null `invoke` receiver (102) |
+| 140 | LO-5 reflection validation failure (`lo_reflect: <reason>`), other than a null `invoke`/`getfield`/`setfield` receiver | `lo_reflect_*` helpers (§5.1–5.3) |
 
 WASM equivalents are `unreachable` traps, each **preceded by the runtime emitting the documented message** through the host stderr-write import (§3.7) — so the accompanying stderr message is present, in the same format as native, for the harness to match on. <!-- Earlier the WASM abort path discarded the message and trapped silently; restored 2026-06-03 per delta D-B3, for parity with native and so that distinguishing abort kinds does not depend on link-surviving symbol names in a backtrace. -->
 
@@ -405,7 +405,8 @@ class's vtable holds for the slot, so the runtime never reads the vtable.
   receiver followed by the arguments. The helper does not allocate.
 - The native helpers take a 32-bit argument count. Validation failures exit
   with status 140, except a null `invoke` receiver, which exits 102 after all
-  operands have been evaluated. Diagnostics keep the `lo_reflect: ` prefix,
+  operands have been evaluated (as do null `getfield` and `setfield` receivers,
+  §5.3). Diagnostics keep the `lo_reflect: ` prefix,
   including `lo_reflect: null receiver`. This branch also uses the reasons
   `unknown class`, `unknown method`, `type mismatch`, `arity mismatch`, and
   `argument type mismatch` after the `lo_reflect: ` prefix.
@@ -491,9 +492,10 @@ type tag. The setters take the value last.
 | `lo_reflect_setfield_ref` | `value: reference` | none |
 
 All operands are evaluated left to right before the call. The helper then
-checks, in order, and aborts with exit 140 on the first failure:
+checks, in order, and aborts on the first failure. A null receiver exits 102,
+like ordinary null dispatch; the other checks exit 140.
 
-1. The receiver is not null: `lo_reflect: null receiver`.
+1. The receiver is not null: `lo_reflect: null receiver` (exit 102).
 2. The receiver's runtime class has a field with that name, inherited fields
    included: `lo_reflect: unknown field`. A class missing from the table
    reports `lo_reflect: unknown class`, which cannot happen for a user class.

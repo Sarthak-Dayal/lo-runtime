@@ -3,7 +3,8 @@
 
 /// `lo_cast_check`: the object's class is not `target` or a descendant.
 pub(crate) const EXIT_CAST_FAILURE: i32 = 101;
-/// `lo_abort_null_receiver`: method dispatch on a null receiver.
+/// `lo_abort_null_receiver`: method dispatch on a null receiver. Also the
+/// LO-5 `invoke`, `getfield` and `setfield` helpers on a null receiver.
 pub(crate) const EXIT_NULL_DISPATCH: i32 = 102;
 /// `lo_read_int`: a non-whitespace token failed to parse as an integer.
 pub(crate) const EXIT_MALFORMED_INT: i32 = 110;

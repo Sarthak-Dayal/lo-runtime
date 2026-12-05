@@ -113,8 +113,15 @@ enum Failure {
     ArgumentTypeMismatch,
 }
 
+/// A null invoke, getfield or setfield receiver exits 102, like ordinary null
+/// dispatch; every other failure exits 140. reflect(null) does not come
+/// through here and keeps 140 (see `lo_reflect_class`).
 #[cold]
 fn abort(failure: Failure) -> ! {
+    let code = match failure {
+        Failure::NullReceiver => EXIT_NULL_DISPATCH,
+        _ => EXIT_REFLECT,
+    };
     let msg = match failure {
         Failure::NullReceiver => "lo_reflect: null receiver",
         Failure::UnknownClass => "lo_reflect: unknown class",
@@ -125,7 +132,7 @@ fn abort(failure: Failure) -> ! {
         Failure::ArityMismatch => "lo_reflect: arity mismatch",
         Failure::ArgumentTypeMismatch => "lo_reflect: argument type mismatch",
     };
-    runtime_abort(msg, EXIT_REFLECT)
+    runtime_abort(msg, code)
 }
 
 /// Read a compiler-emitted static array. A zero count permits a null pointer.
@@ -247,7 +254,7 @@ pub(crate) unsafe extern "C" fn lo_reflect_method(
 ) -> *const *const c_void {
     if receiver.is_null() {
         // Like ordinary method dispatch, but only after all operands were evaluated.
-        runtime_abort("lo_reflect: null receiver", EXIT_NULL_DISPATCH);
+        abort(Failure::NullReceiver);
     }
     let class = (*receiver).class_descriptor;
     let meta = &*class_entries(table)

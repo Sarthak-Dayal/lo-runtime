@@ -20,10 +20,9 @@ the name and both actual arguments are evaluated before the class type check.
 The `invoke_*` aborts cover a null receiver (after every operand's side
 effects, exit 102), an unknown method, a requested-type mismatch, wrong arity, and an
 argument whose static type is not a subtype of the parameter.
-The `field_*` aborts (exit 140) cover a null receiver after the name and value
-are evaluated, an unknown field, primitive and class requested-type
-mismatches, a value whose class does not fit the field, and the check order
-(null receiver, then unknown field, then requested type, then value).
+The `field_*` aborts cover a null receiver after the name and value
+are evaluated (exit 102), and, with exit 140, an unknown field, primitive and class requested-type
+mismatches, a value whose class does not fit the field, and the check order.
 
 `InvalidPrograms/` checks the static target-type and name-expression rules.
 

@@ -9,7 +9,7 @@ T-Invoke / T-InvokeStmt with the new `E_REFLECT_RECEIVER_TYPE`, per-class method
 records filling the slots Sarthak reserved in `ClassMeta`, and the Rust helper
 `lo_reflect_method`. Lowering evaluates receiver, name and actuals left to right,
 validates, then makes an indirect call through the method record's code cell.
-14 new tests in `tests/lo5-reflection/`; the full suite (45 cases) passes in the
+12 new test programs in `tests/lo5-reflection/`; the full suite (45 cases) passes in the
 lo-x86 VM under both allocators and the 2 KiB heap.
 
 ## Deferred
@@ -39,9 +39,12 @@ lo-x86 VM under both allocators and the 2 KiB heap.
    T exactly. `invoke(Shape, o, "m")` on a method returning `Circle` aborts
    with `type mismatch` even though `Circle <= Shape`. Confirm this is intended.
 2. **Null literal receiver.** `invoke(int, null, "m")` type-checks and aborts
-   with 140 at run time, because spec test 9 expects the same for
-   `reflect(null)`. E_REFLECT_RECEIVER_TYPE fires only for primitive and
-   non-user class types.
+   at run time with exit 102 (`lo_reflect: null receiver`), after every
+   operand is evaluated. This follows the revision decision: a null `invoke`,
+   `getfield` or `setfield` receiver behaves like ordinary null dispatch, while
+   `reflect(null)` and the other reflective failures keep 140. The FSD (§5a, §6, test 9) still says
+   140 and needs the same revision. E_REFLECT_RECEIVER_TYPE fires only for
+   primitive and non-user class types.
 3. **Front-end overlap.** The `invoke` keyword and productions were added here,
    not in P5.1. Neha's front end should add `reflect` / `getfield` /
    `setfield` beside them.

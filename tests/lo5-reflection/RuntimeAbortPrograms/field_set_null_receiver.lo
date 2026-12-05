@@ -1,5 +1,5 @@
 // setfield evaluates the name and then the value before rejecting a null receiver.
-// expected exit code: 140
+// expected exit code: 102
 
 class Box (int count;) { }
 
