@@ -9,6 +9,8 @@
 //! `info locals`, `print <expr>`, `x/1dw <expr>`,
 //! `set var <lvalue> = <value>`, `watch <expr>`.
 //!
+//! Optional object graph inspection uses `snapshot <expr>` and `diff`.
+//!
 //! `<expr>`: a local or parameter name; `a.b` (chains allowed; inside a
 //! method a field is `this.radius`, never bare); a register `$rax`;
 //! an integer (decimal or `0x` hex, optionally negative); `true`, `false`,
@@ -34,6 +36,10 @@ pub enum Command {
     Backtrace,
     InfoLocals,
     Print(SourceExpr),
+    /// Capture an object graph using the executable's LO-5 field metadata.
+    Snapshot(SourceExpr),
+    /// Compare the current graph with the last capture.
+    Diff,
     /// `x/1dw <expr>`: one signed decimal 4-byte word at the address.
     Examine(SourceExpr),
     SetVar {
@@ -145,6 +151,8 @@ pub fn parse_command(line: &str) -> Result<Command> {
         ("break", rest) => Command::Break(parse_break(rest)?),
         ("delete", rest) => Command::Delete(positive(rest, "breakpoint or watchpoint number")?),
         ("print", rest) => Command::Print(source_expr(rest)?),
+        ("snapshot", rest) => Command::Snapshot(source_expr(rest)?),
+        ("diff", "") => Command::Diff,
         ("x/1dw", rest) => Command::Examine(source_expr(rest)?),
         ("watch", rest) => Command::Watch(source_expr(rest)?),
         ("set", rest) => parse_set_var(rest)?,

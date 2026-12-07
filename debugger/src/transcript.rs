@@ -67,9 +67,25 @@ pub enum Event {
     },
     /// `(name, rendered value)` in DIE order; empty prints `No locals.`.
     Locals(Vec<(String, String)>),
+    Snapshot {
+        expr: String,
+        objects: usize,
+        paths: usize,
+    },
+    Diff {
+        expr: String,
+        changes: Vec<PathChange>,
+    },
     Exited {
         code: i32,
     },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PathChange {
+    pub path: String,
+    pub before: Option<String>,
+    pub after: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -141,6 +157,20 @@ pub fn render(event: &Event) -> String {
             Ok(())
         }
         Event::Value { expr, value } => writeln!(out, "{expr} = {value}"),
+        Event::Snapshot { expr, objects, paths } => {
+            writeln!(out, "Snapshot {expr}: {objects} objects, {paths} paths")
+        }
+        Event::Diff { expr, changes } => {
+            writeln!(out, "Diff {expr}: {} changed paths", changes.len())
+                .expect("writing to String cannot fail");
+            for change in changes {
+                let before = change.before.as_deref().unwrap_or("<absent>");
+                let after = change.after.as_deref().unwrap_or("<absent>");
+                writeln!(out, "{}: {before} → {after}", change.path)
+                    .expect("writing to String cannot fail");
+            }
+            Ok(())
+        }
         Event::Locals(locals) if locals.is_empty() => writeln!(out, "No locals."),
         Event::Locals(locals) => {
             for (name, value) in locals {

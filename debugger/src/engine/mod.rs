@@ -8,6 +8,7 @@
 
 pub mod breakpoints;
 pub mod eval;
+mod snapshot;
 pub mod step;
 pub mod unwind;
 pub mod watch;
@@ -41,6 +42,8 @@ pub struct Engine<L: Launcher> {
     /// Engine-internal breakpoints (a return address for `next`, a callee's
     /// first statement for `step`), planted alongside the user's.
     temp_breaks: BTreeSet<Addr>,
+    /// Saved values from a stop in the current debuggee.
+    snapshot: Option<snapshot::SavedSnapshot>,
 }
 
 /// Where a pc is in the source, as transcripts print it.
@@ -70,6 +73,7 @@ impl<L: Launcher> Engine<L> {
             points: PointTable::default(),
             planted: BTreeMap::new(),
             temp_breaks: BTreeSet::new(),
+            snapshot: None,
         }
     }
 
@@ -85,6 +89,8 @@ impl<L: Launcher> Engine<L> {
             Command::Backtrace => self.backtrace(),
             Command::InfoLocals => self.info_locals(),
             Command::Print(e) => self.print(e),
+            Command::Snapshot(e) => self.capture_snapshot(e),
+            Command::Diff => self.diff_snapshot(),
             Command::Examine(e) => self.examine(e),
             Command::SetVar { lvalue, value } => self.set_var(lvalue, value),
             Command::Watch(e) => self.set_watchpoint(e),
@@ -109,6 +115,7 @@ impl<L: Launcher> Engine<L> {
         self.proc = None;
         self.planted.clear();
         self.temp_breaks.clear();
+        self.snapshot = None;
     }
 
     /// The source position of `pc`: the containing subprogram, and the line

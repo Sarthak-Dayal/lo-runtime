@@ -21,7 +21,7 @@
 //! variable and an object with a reference field.
 
 use crate::error::{Error, Result};
-use crate::model::{Addr, ClassType, Program, Type, TypeId};
+use crate::model::{Addr, ClassType, Member, Program, Type, TypeId};
 use crate::process::Memory;
 
 // Offsets from the native LO runtime ABI, §2.1–2.2.
@@ -103,12 +103,7 @@ fn render_value(
                 return Ok("<heap>".into());
             }
             if class(program, *pointee)?.name == "String" {
-                let length = mem.read_u32(at(obj, STRING_LENGTH_OFFSET)?)?;
-                return Ok(quote(&read_text(
-                    mem,
-                    at(obj, STRING_BYTES_OFFSET)?,
-                    length,
-                )?));
+                return render_string(mem, obj);
             }
             let name = dynamic_class_name(mem, obj)?;
             if matches!(context, ValueContext::Inspection) {
@@ -130,7 +125,11 @@ fn class(program: &Program, id: TypeId) -> Result<&ClassType> {
     }
 }
 
-fn render_object(mem: &mut dyn Memory, program: &Program, obj: Addr, name: &str) -> Result<String> {
+/// Enumerate the dynamic class's fields, starting with its oldest ancestor.
+pub(crate) fn members_in_order<'a>(
+    program: &'a Program,
+    name: &str,
+) -> Result<impl Iterator<Item = &'a Member>> {
     let (_, mut current) = program
         .class_named(name)
         .ok_or_else(|| Error::Eval(format!("no DWARF type for dynamic class {name}")))?;
@@ -144,8 +143,12 @@ fn render_object(mem: &mut dyn Memory, program: &Program, obj: Addr, name: &str)
         current = class(program, parent)?;
     }
 
+    Ok(hierarchy.into_iter().rev().flat_map(|class| &class.members))
+}
+
+fn render_object(mem: &mut dyn Memory, program: &Program, obj: Addr, name: &str) -> Result<String> {
     let mut fields = Vec::new();
-    for member in hierarchy.into_iter().rev().flat_map(|class| &class.members) {
+    for member in members_in_order(program, name)? {
         let value = render_value(
             mem,
             program,
@@ -168,7 +171,12 @@ fn at(address: Addr, offset: u64) -> Result<Addr> {
         .ok_or_else(|| Error::Eval("debuggee address overflow".into()))
 }
 
-fn read_text(mem: &mut dyn Memory, address: Addr, size: u32) -> Result<String> {
+pub(crate) fn render_string(mem: &mut dyn Memory, obj: Addr) -> Result<String> {
+    let length = mem.read_u32(at(obj, STRING_LENGTH_OFFSET)?)?;
+    Ok(quote(&read_text(mem, at(obj, STRING_BYTES_OFFSET)?, length)?))
+}
+
+pub(crate) fn read_text(mem: &mut dyn Memory, address: Addr, size: u32) -> Result<String> {
     if address == 0 && size != 0 {
         return Err(Error::Eval("text has a null data address".into()));
     }
