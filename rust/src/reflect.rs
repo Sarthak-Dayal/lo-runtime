@@ -21,10 +21,17 @@ const STRING_TAG: usize = 4;
 const NULL_TAG: usize = 5;
 const FIRST_CLASS_TAG: usize = 8;
 
+// The emitter and runtime agree on the flags and trailing u32 index layout.
+const CLASS_NAMES_SORTED: u32 = 1 << 0;
+const CLASS_NAME_INDEX: u32 = 1 << 1;
+const FIELD_NAME_INDEX: u32 = 1 << 0;
+const METHOD_NAME_INDEX: u32 = 1 << 1;
+const CTOR_ARITY_INDEX: u32 = 1 << 2;
+
 #[repr(C)]
 pub(crate) struct ClassTable {
     count: u32,
-    reserved: u32,
+    flags: u32,
     entries: [ClassEntry; 0],
 }
 
@@ -42,7 +49,7 @@ pub(crate) struct ClassMeta {
     fields: *const FieldMeta,
     methods: *const MethodMeta,
     ctor_count: u32,
-    reserved: u32,
+    indexes: u32,
     ctors: *const CtorMeta,
 }
 
@@ -85,6 +92,7 @@ const _: () = {
     assert!(offset_of!(ClassMeta, fields) == 16);
     assert!(offset_of!(ClassMeta, methods) == 24);
     assert!(offset_of!(ClassMeta, ctor_count) == 32);
+    assert!(offset_of!(ClassMeta, indexes) == 36);
     assert!(offset_of!(ClassMeta, ctors) == 40);
     assert!(size_of::<FieldMeta>() == 24);
     assert!(offset_of!(FieldMeta, name_len) == 8);
@@ -148,11 +156,91 @@ unsafe fn records<T>(data: *const T, len: u32) -> &'static [T] {
     }
 }
 
-unsafe fn class_entries(table: *const ClassTable) -> &'static [ClassEntry] {
-    let entries = table
-        .byte_add(offset_of!(ClassTable, entries))
-        .cast::<ClassEntry>();
-    records(entries, (*table).count)
+fn name_hash(bytes: &[u8]) -> u32 {
+    bytes.iter().fold(0x811c_9dc5, |hash, &byte| {
+        (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
+    })
+}
+
+// Indexed arrays end with twice their count (rounded up to a power of two)
+// of u32 slots. Use the original data pointer for the trailing array.
+unsafe fn index_slots<T>(data: *const T, count: u32, indexed: bool) -> &'static [u32] {
+    if !indexed {
+        return &[];
+    }
+    let count = count as usize;
+    let capacity = (count * 2).next_power_of_two();
+    core::slice::from_raw_parts(data.add(count).cast::<u32>(), capacity)
+}
+
+fn find_record<'a, T>(
+    entries: &'a [T],
+    slots: &[u32],
+    hash: impl FnOnce() -> u32,
+    mut matches: impl FnMut(&T) -> bool,
+) -> Option<&'a T> {
+    if slots.is_empty() {
+        return entries.iter().find(|entry| matches(entry));
+    }
+
+    let mask = slots.len() - 1;
+    let mut slot = hash() as usize & mask;
+    for _ in 0..slots.len() {
+        // Empty slots use u32::MAX, outside the range of record ordinals.
+        let entry = entries.get(slots[slot] as usize)?;
+        if matches(entry) {
+            return Some(entry);
+        }
+        slot = (slot + 1) & mask;
+    }
+    None
+}
+
+unsafe fn class_entry_data(table: *const ClassTable) -> *const ClassEntry {
+    table.byte_add(offset_of!(ClassTable, entries)).cast()
+}
+
+unsafe fn class_name(descriptor: *const ClassDescriptor) -> &'static [u8] {
+    records((*descriptor).name, (*descriptor).name_len)
+}
+
+unsafe fn find_class_by_name(table: *const ClassTable, name: &[u8]) -> Option<&'static ClassEntry> {
+    let data = class_entry_data(table);
+    let count = (*table).count;
+    let entries = records(data, count);
+    let slots = index_slots(data, count, (*table).flags & CLASS_NAME_INDEX != 0);
+    // Accept compiler tables from the sorted-table implementation too.
+    if slots.is_empty() && (*table).flags & CLASS_NAMES_SORTED != 0 && entries.len() >= 32 {
+        let (first, rest) = entries.split_first()?;
+        if class_name(first.descriptor) == name {
+            return Some(first);
+        }
+        return rest
+            .binary_search_by(|entry| class_name(entry.descriptor).cmp(name))
+            .ok()
+            .map(|index| &rest[index]);
+    }
+    find_record(
+        entries,
+        slots,
+        || name_hash(name),
+        |entry| class_name(entry.descriptor) == name,
+    )
+}
+
+unsafe fn class_metadata(
+    table: *const ClassTable,
+    descriptor: *const ClassDescriptor,
+) -> Option<&'static ClassMeta> {
+    let entry = if (*table).flags & CLASS_NAME_INDEX != 0 {
+        find_class_by_name(table, class_name(descriptor))
+            .filter(|entry| core::ptr::eq(entry.descriptor, descriptor))?
+    } else {
+        records(class_entry_data(table), (*table).count)
+            .iter()
+            .find(|entry| core::ptr::eq(entry.descriptor, descriptor))?
+    };
+    Some(&*entry.meta)
 }
 
 unsafe fn resolve_class(
@@ -161,13 +249,7 @@ unsafe fn resolve_class(
     wanted: *const ClassDescriptor,
 ) -> &'static ClassMeta {
     let name = string_ops::bytes(name);
-    let entry = class_entries(table)
-        .iter()
-        .find(|entry| {
-            let descriptor = &*entry.descriptor;
-            name == records(descriptor.name, descriptor.name_len)
-        })
-        .unwrap_or_else(|| abort(Failure::UnknownClass));
+    let entry = find_class_by_name(table, name).unwrap_or_else(|| abort(Failure::UnknownClass));
     if !descriptor_is_subtype(entry.descriptor, wanted) {
         abort(Failure::TypeMismatch);
     }
@@ -222,10 +304,19 @@ pub(crate) unsafe extern "C" fn lo_reflect_constructor(
 ) -> *const *const c_void {
     let meta = resolve_class(table, name, wanted);
     let argc = u32::try_from(argc).unwrap_or_else(|_| abort(Failure::ArityMismatch));
-    let ctor = records(meta.ctors, meta.ctor_count)
-        .iter()
-        .find(|ctor| ctor.arity == argc)
-        .unwrap_or_else(|| abort(Failure::ArityMismatch));
+    let ctors = records(meta.ctors, meta.ctor_count);
+    let slots = index_slots(
+        meta.ctors,
+        meta.ctor_count,
+        meta.indexes & CTOR_ARITY_INDEX != 0,
+    );
+    let ctor = find_record(
+        ctors,
+        slots,
+        || name_hash(&argc.to_le_bytes()),
+        |ctor| ctor.arity == argc,
+    )
+    .unwrap_or_else(|| abort(Failure::ArityMismatch));
     let compatible_args = records(arg_tags, argc)
         .iter()
         .zip(records(ctor.param_tags, argc))
@@ -257,16 +348,21 @@ pub(crate) unsafe extern "C" fn lo_reflect_method(
         abort(Failure::NullReceiver);
     }
     let class = (*receiver).class_descriptor;
-    let meta = &*class_entries(table)
-        .iter()
-        .find(|entry| core::ptr::eq(entry.descriptor, class))
-        .unwrap_or_else(|| abort(Failure::UnknownMethod))
-        .meta;
+    let meta = class_metadata(table, class).unwrap_or_else(|| abort(Failure::UnknownMethod));
     let name = string_ops::bytes(name);
-    let method = records(meta.methods, meta.method_count)
-        .iter()
-        .find(|method| name == records(method.name, method.name_len))
-        .unwrap_or_else(|| abort(Failure::UnknownMethod));
+    let methods = records(meta.methods, meta.method_count);
+    let slots = index_slots(
+        meta.methods,
+        meta.method_count,
+        meta.indexes & METHOD_NAME_INDEX != 0,
+    );
+    let method = find_record(
+        methods,
+        slots,
+        || name_hash(name),
+        |method| name == records(method.name, method.name_len),
+    )
+    .unwrap_or_else(|| abort(Failure::UnknownMethod));
     if *tags != method.return_tag {
         abort(Failure::TypeMismatch);
     }
@@ -296,10 +392,7 @@ pub(crate) unsafe extern "C" fn lo_reflect_class(
     if receiver.is_null() {
         runtime_abort("lo_reflect: null receiver", EXIT_REFLECT);
     }
-    class_entries(table)
-        .iter()
-        .find(|entry| core::ptr::eq(entry.descriptor, (*receiver).class_descriptor))
-        .map(|entry| entry.meta)
+    class_metadata(table, (*receiver).class_descriptor)
         .unwrap_or_else(|| abort(Failure::UnknownClass))
 }
 
@@ -314,14 +407,18 @@ pub(crate) unsafe extern "C" fn lo_reflect_class(
 /// Each field's name and tag must be valid compiler-emitted data.
 unsafe fn find_field<'a>(
     fields: &'a [FieldMeta],
+    slots: &[u32],
     name: &[u8],
     wanted: TypeTag,
 ) -> Result<&'a FieldMeta, Failure> {
     // Field names are unique along a class chain (no field shadowing in LO).
-    let field = fields
-        .iter()
-        .find(|field| name == records(field.name, field.name_len))
-        .ok_or(Failure::UnknownField)?;
+    let field = find_record(
+        fields,
+        slots,
+        || name_hash(name),
+        |field| name == records(field.name, field.name_len),
+    )
+    .ok_or(Failure::UnknownField)?;
     if compatible(field.tag, wanted) {
         Ok(field)
     } else {
@@ -355,13 +452,15 @@ unsafe fn resolve_field(
         return Err(Failure::NullReceiver);
     }
     let class = (*receiver).class_descriptor;
-    let meta = &*class_entries(table)
-        .iter()
-        .find(|entry| core::ptr::eq(entry.descriptor, class))
-        .ok_or(Failure::UnknownClass)?
-        .meta;
+    let meta = class_metadata(table, class).ok_or(Failure::UnknownClass)?;
+    let slots = index_slots(
+        meta.fields,
+        meta.field_count,
+        meta.indexes & FIELD_NAME_INDEX != 0,
+    );
     find_field(
         records(meta.fields, meta.field_count),
+        slots,
         string_ops::bytes(name),
         *wanted,
     )
@@ -682,7 +781,18 @@ mod tests {
         wanted: TypeTag,
     ) -> Result<&'a FieldMeta, Failure> {
         // Safe here: every field above is built from static strings and real tags.
-        unsafe { find_field(fields, name, wanted) }
+        unsafe { find_field(fields, &[], name, wanted) }
+    }
+
+    #[test]
+    fn indexed_lookup_wraps_and_checks_each_candidate_key() {
+        let records = ["alpha", "beta"];
+        let slots = [1, u32::MAX, u32::MAX, 0];
+        // Both keys start at slot 3. Looking up beta has to wrap to slot 0.
+        let find = |key| find_record(&records, &slots, || 3, |entry| *entry == key);
+        assert_eq!(find("alpha"), Some(&"alpha"));
+        assert_eq!(find("beta"), Some(&"beta"));
+        assert_eq!(find("absent"), None);
     }
 
     #[test]
@@ -755,7 +865,7 @@ mod tests {
         let c = classes();
         let empty = ClassTable {
             count: 0,
-            reserved: 0,
+            flags: 0,
             entries: [],
         };
         unsafe {

@@ -11,6 +11,48 @@ use crate::type_checker::{ClassInfo, ClassKind, ClassTable, ReflectionUses};
 use super::statics::read_only;
 use super::{declare, DataItem, IrType, ProgramIr, SymbolId};
 
+// These flags and the index format are shared with rust/src/reflect.rs.
+const CLASS_NAME_INDEX: u32 = 1 << 1;
+const FIELD_NAME_INDEX: u32 = 1 << 0;
+const METHOD_NAME_INDEX: u32 = 1 << 1;
+const CTOR_ARITY_INDEX: u32 = 1 << 2;
+const MIN_INDEXED_RECORDS: usize = 32;
+const EMPTY_INDEX_SLOT: u32 = u32::MAX;
+
+fn name_hash(bytes: &[u8]) -> u32 {
+    bytes.iter().fold(0x811c_9dc5, |hash, &byte| {
+        (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
+    })
+}
+
+/// Append a half-full, open-addressed index of record ordinals. Readers that
+/// enumerate the records continue to use the original count and order.
+fn append_index(
+    records: &mut Vec<DataItem>,
+    hashes: impl ExactSizeIterator<Item = u32>,
+) -> Result<bool, String> {
+    let count = hashes.len();
+    if count < MIN_INDEXED_RECORDS {
+        return Ok(false);
+    }
+    count_items(count)?;
+    let capacity = count
+        .checked_mul(2)
+        .and_then(usize::checked_next_power_of_two)
+        .ok_or_else(|| "IR: reflection index capacity overflows".to_string())?;
+    let mut slots = vec![EMPTY_INDEX_SLOT; capacity];
+    let mask = capacity - 1;
+    for (ordinal, hash) in hashes.enumerate() {
+        let mut slot = hash as usize & mask;
+        while slots[slot] != EMPTY_INDEX_SLOT {
+            slot = (slot + 1) & mask;
+        }
+        slots[slot] = ordinal as u32;
+    }
+    records.extend(slots.into_iter().map(DataItem::U32));
+    Ok(true)
+}
+
 pub(super) fn define(
     program: &mut ProgramIr,
     classes: &ClassTable,
@@ -18,7 +60,7 @@ pub(super) fn define(
     uses: ReflectionUses,
 ) -> Result<(), String> {
     let mut table = vec![DataItem::U32(0), DataItem::Zero(4)];
-    let mut count = 0usize;
+    let mut class_hashes = Vec::new();
     for class in classes.class_names() {
         let info = classes.get(class).expect("class from class_names");
         if info.kind != ClassKind::User {
@@ -27,22 +69,19 @@ pub(super) fn define(
         let descriptor = DataItem::Addr(class_descriptor(program, class)?);
         let prefix = format!("lo_reflect_class_{}_{class}", class.len());
         let layout = &layouts[class];
-        let fields = field_records(program, &prefix, layout)?;
-        let (method_count, methods) = if uses.invoke || uses.reflect_info {
-            (
-                count_items(info.vtable.len())?,
-                method_records(program, &prefix, info)?,
-            )
+        let (fields, field_index) =
+            field_records(program, &prefix, layout, uses.getfield || uses.setfield)?;
+        let (method_count, methods, method_index) = if uses.invoke || uses.reflect_info {
+            let (methods, index) = method_records(program, &prefix, info, uses.invoke)?;
+            (count_items(info.vtable.len())?, methods, index)
         } else {
-            (0, DataItem::Zero(NATIVE.ptr))
+            (0, DataItem::Zero(NATIVE.ptr), 0)
         };
-        let (ctor_count, ctors) = if uses.new_instance {
-            (
-                count_items(info.constructors().len())?,
-                ctor_records(program, &prefix, class, info)?,
-            )
+        let (ctor_count, ctors, ctor_index) = if uses.new_instance {
+            let (ctors, index) = ctor_records(program, &prefix, class, info)?;
+            (count_items(info.constructors().len())?, ctors, index)
         } else {
-            (0, DataItem::Zero(NATIVE.ptr))
+            (0, DataItem::Zero(NATIVE.ptr), 0)
         };
         let meta = read_only(
             program,
@@ -55,14 +94,17 @@ pub(super) fn define(
                 fields,
                 methods,
                 DataItem::U32(ctor_count),
-                DataItem::Zero(4),
+                DataItem::U32(field_index | method_index | ctor_index),
                 ctors,
             ],
         )?;
         table.extend([descriptor, DataItem::Addr(meta)]);
-        count += 1;
+        class_hashes.push(name_hash(class.as_bytes()));
     }
-    table[0] = DataItem::U32(count_items(count)?);
+    table[0] = DataItem::U32(count_items(class_hashes.len())?);
+    if append_index(&mut table, class_hashes.into_iter())? {
+        table[1] = DataItem::U32(CLASS_NAME_INDEX);
+    }
     read_only(program, symbols::REFLECTION_CLASSES, NATIVE.ptr, table)?;
     Ok(())
 }
@@ -71,7 +113,8 @@ fn field_records(
     program: &mut ProgramIr,
     prefix: &str,
     layout: &ClassLayout,
-) -> Result<DataItem, String> {
+    lookup_by_name: bool,
+) -> Result<(DataItem, u32), String> {
     let mut fields = Vec::new();
     for field in &layout.fields {
         // Inherited fields reuse the spelling emitted for their declaring class.
@@ -98,7 +141,16 @@ fn field_records(
             type_tag(program, Some(&field.ty))?,
         ]);
     }
-    array_pointer(program, &format!("{prefix}_fields"), fields)
+    let indexed = lookup_by_name
+        && append_index(
+            &mut fields,
+            layout
+                .fields
+                .iter()
+                .map(|field| name_hash(field.name.as_bytes())),
+        )?;
+    let fields = array_pointer(program, &format!("{prefix}_fields"), fields)?;
+    Ok((fields, if indexed { FIELD_NAME_INDEX } else { 0 }))
 }
 
 /// One record per vtable slot, in slot order, so an inherited or overridden
@@ -108,7 +160,8 @@ fn method_records(
     program: &mut ProgramIr,
     prefix: &str,
     info: &ClassInfo,
-) -> Result<DataItem, String> {
+    lookup_by_name: bool,
+) -> Result<(DataItem, u32), String> {
     let mut methods = Vec::new();
     for method in &info.vtable {
         let entry = &info.effective_methods[method];
@@ -143,7 +196,15 @@ fn method_records(
             DataItem::Addr(code),
         ]);
     }
-    array_pointer(program, &format!("{prefix}_methods"), methods)
+    let indexed = lookup_by_name
+        && append_index(
+            &mut methods,
+            info.vtable
+                .iter()
+                .map(|method| name_hash(method.as_bytes())),
+        )?;
+    let methods = array_pointer(program, &format!("{prefix}_methods"), methods)?;
+    Ok((methods, if indexed { METHOD_NAME_INDEX } else { 0 }))
 }
 
 fn ctor_records(
@@ -151,7 +212,7 @@ fn ctor_records(
     prefix: &str,
     class: &str,
     info: &ClassInfo,
-) -> Result<DataItem, String> {
+) -> Result<(DataItem, u32), String> {
     let mut ctors = Vec::new();
     for ctor in info.constructors() {
         let params = ctor
@@ -181,7 +242,15 @@ fn ctor_records(
             DataItem::Addr(construct),
         ]);
     }
-    array_pointer(program, &format!("{prefix}_ctors"), ctors)
+    let indexed = append_index(
+        &mut ctors,
+        info.constructors().iter().map(|ctor| {
+            // The arity was checked when we emitted its u32 record.
+            name_hash(&(ctor.arity as u32).to_le_bytes())
+        }),
+    )?;
+    let ctors = array_pointer(program, &format!("{prefix}_ctors"), ctors)?;
+    Ok((ctors, if indexed { CTOR_ARITY_INDEX } else { 0 }))
 }
 
 fn array_pointer(

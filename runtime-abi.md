@@ -370,8 +370,8 @@ includes `Main` and excludes the preamble I/O classes.
 
 | Record | Layout by byte offset |
 |---|---|
-| Class table | `u32 count` at 0, four reserved bytes, inline descriptor/metadata pointer pairs at 8 |
-| Class metadata | Descriptor at 0, field and method counts at 8 and 12, field and method pointers at 16 and 24, constructor count at 32, constructor pointer at 40 |
+| Class table | `u32 count` at 0, `u32 flags` at 4, inline descriptor/metadata pointer pairs at 8 |
+| Class metadata | Descriptor at 0, field and method counts at 8 and 12, field and method pointers at 16 and 24, constructor count at 32, index flags at 36, constructor pointer at 40 |
 | Field record | Name pointer at 0, name length at 8, byte offset at 12, type tag at 16 |
 | Method record | Name pointer at 0, name length at 8, arity at 12, return type tag at 16, parameter tag array at 24, code pointer at 32 |
 | Constructor record | Arity at 0, parameter tag array at 8, construction code pointer at 16 |
@@ -382,6 +382,21 @@ A class type tag is its aligned descriptor address. Empty metadata arrays
 have zero count and a null pointer. Each kind of record is emitted only when
 the program uses the form that needs it: method records for `invoke`,
 constructor records for `new_instance`; otherwise the count is zero.
+
+The compiler can append a lookup index after the final record of an array.
+Class-table flag bit 1 marks the class-name index. In class metadata, index
+flag bits 0, 1, and 2 mark the field-name, method-name, and constructor-arity
+indexes. The index has `next_power_of_two(2 * count)` 32-bit slots. Each slot
+stores a record ordinal or `u32::MAX` when empty. Name keys use 32-bit FNV-1a,
+and constructor keys hash their 32-bit little-endian arity. Lookups probe
+forward with wraparound and check the complete key.
+
+Arrays under 32 records use the compact scan. The field-name and method-name
+indexes are emitted only when the program uses the corresponding named
+operation. Counts and record order still describe the original arrays, so
+indexed ReflectInfo queries can read them directly. Compiler output with
+zero flags remains readable. Class-table flag bit 0 records the older
+bytewise sorted class-name order.
 
 A class has one method record per vtable slot, in slot order, so an inherited
 or overridden method appears once. The code pointer is the implementation that
