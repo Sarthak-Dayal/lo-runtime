@@ -1,0 +1,154 @@
+// Generic equals and clone, written once with reflection.
+//
+// Objects.equals and Objects.clone work for any class that extends Serial.
+// They walk the fields by name, and when a field holds another object
+// they recurse into it, so both are deep. Neither method names Dog or Cat.
+// (A cycle of objects would recurse forever. These demo objects have none.)
+// main method return value: 0
+
+// ---------------------------------------------------------------- the model
+
+class Serial () { }
+
+class Animal extends Serial (String name; int age;) [
+    Animal(String n, int a) {
+        super();
+        name = n;
+        age = a;
+    }
+] {
+    String getName() { return name; }
+}
+
+class Cat extends Animal (int lives; bool indoor;) [
+    Cat(String n, int a, int l, bool i) {
+        super(n, a);
+        lives = l;
+        indoor = i;
+    }
+] { }
+
+// A Dog holds another object, so equals and clone have to go one level down.
+class Dog extends Animal (String breed; Animal friend;) [
+    Dog(String n, int a, String b, Animal f) {
+        super(n, a);
+        breed = b;
+        friend = f;
+    }
+] { }
+
+// ------------------------------------------------- generic equals and clone
+
+class Objects () {
+
+    // Same class, and every field equal. Object fields are compared deeply.
+    bool equals(Serial a, Serial b) {
+        ReflectInfo info, other;
+        int i;
+        bool same;
+        if (((a = null) | (b = null))) { return (a = b); } else { ; }
+
+        info = reflect(a);
+        other = reflect(b);
+        if ((info.class_name() = other.class_name())) {
+            same = true;
+        } else {
+            return false;
+        }
+        i = 0;
+        while ((i < info.field_count())) {
+            if ((!this.fieldEquals(a, b, info.field_name(i), info.field_type(i)))) {
+                same = false;
+            } else { ; }
+            i = (i + 1);
+        }
+        return same;
+    }
+
+    bool fieldEquals(Serial a, Serial b, String field, String type) {
+        if ((type = "int")) {
+            return (getfield(int, a, field) = getfield(int, b, field));
+        } else { if ((type = "bool")) {
+            return (this.asInt(getfield(bool, a, field)) = this.asInt(getfield(bool, b, field)));
+        } else { if ((type = "String")) {
+            return (getfield(String, a, field) = getfield(String, b, field));
+        } else {
+            return this.equals(getfield(Serial, a, field), getfield(Serial, b, field));
+        } } }
+    }
+
+    // LO compares ints with =, not bools, so compare bools as 0 or 1.
+    int asInt(bool b) { return (b ? 1 : 0); }
+
+    // A new object of the same class with every field copied.
+    // Object fields are cloned too, so the copy shares nothing.
+    Serial clone(Serial original) {
+        Serial copy;
+        ReflectInfo info;
+        int i;
+        if ((original = null)) { return null; } else { ; }
+
+        info = reflect(original);
+        copy = allocate(Serial, info.class_name());
+        i = 0;
+        while ((i < info.field_count())) {
+            this.copyField(original, copy, info.field_name(i), info.field_type(i));
+            i = (i + 1);
+        }
+        return copy;
+    }
+
+    void copyField(Serial from, Serial to, String field, String type) {
+        if ((type = "int")) {
+            setfield(int, to, field, getfield(int, from, field));
+        } else { if ((type = "bool")) {
+            setfield(bool, to, field, getfield(bool, from, field));
+        } else { if ((type = "String")) {
+            setfield(String, to, field, getfield(String, from, field));
+        } else {
+            setfield(Serial, to, field, this.clone(getfield(Serial, from, field)));
+        } } }
+    }
+}
+
+// ------------------------------------------------------------------ the demo
+
+class Main () {
+    int main() {
+        Objects objects;
+        Dog rex, copy;
+        Cat tom;
+        objects = new Objects();
+        tom = new Cat("Tom", 5, 9, false);
+        rex = new Dog("Rex", 3, "Corgi", tom);
+
+        // equals compares contents, not identity.
+        this.show("two separate but identical cats equal",
+            objects.equals(tom, new Cat("Tom", 5, 9, false)));
+        this.show("a cat equals a dog",
+            objects.equals(tom, rex));
+
+        // clone builds a new Dog and a new Cat inside it.
+        copy = ((Dog) objects.clone(rex));
+        this.show("copy is the same object as rex", (copy = rex));
+        this.show("copy equals rex", objects.equals(copy, rex));
+        this.show("copy's friend is the same object as tom",
+            (getfield(Animal, copy, "friend") = tom));
+
+        // Change the friend's name inside the copy only.
+        setfield(String, getfield(Animal, copy, "friend"), "name", "Felix");
+        this.show("after renaming the copy's friend, copy equals rex",
+            objects.equals(copy, rex));
+        out.print_string("rex's friend is still ");
+        out.print_string(tom.getName());
+        out.println();
+        return 0;
+    }
+
+    void show(String question, bool answer) {
+        out.print_string(question);
+        out.print_string(": ");
+        out.print_bool(answer);
+        out.println();
+    }
+}
