@@ -1,0 +1,33 @@
+// A shallow topology with about as many objects as the longest chain.
+class Tree (int count; bool ready; Tree left; Tree right;) [
+    Tree(int value, Tree a, Tree b) {
+        count = value;
+        left = a;
+        right = b;
+    }
+] {
+    Tree left_child() { return left; }
+    Tree right_child() { return right; }
+}
+
+class Main () {
+    Tree grow(int levels, int value) {
+        Tree left, right;
+        if ((levels = 0)) { return null; } else {
+            left = this.grow((levels - 1), (value * 2));
+            right = this.grow((levels - 1), ((value * 2) + 1));
+            return new Tree(value, left, right);
+        }
+    }
+
+    int main() {
+        Tree box, left, right;
+        box = this.grow(7, 1);
+        setfield(int, box, "count", 6); // STOP_BEFORE
+        left = box.left_child();
+        setfield(bool, left, "ready", true);
+        right = box.right_child();
+        setfield(int, right, "count", 999);
+        return 0; // STOP_AFTER
+    }
+}

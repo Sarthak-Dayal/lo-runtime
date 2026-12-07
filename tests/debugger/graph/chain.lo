@@ -1,0 +1,28 @@
+// The two inspection paths see the same leaf values and changes.
+class Link (int count; bool ready; Link child;) {
+    Link next_link() { return child; }
+}
+
+class Main () {
+    int main() {
+        Link box, cursor;
+        int size, i;
+        size = in.read_int();
+        i = size;
+        box = null;
+        while ((i > 0)) {
+            i = (i - 1);
+            box = new Link(i, false, box);
+        }
+        setfield(int, box, "count", 6); // STOP_BEFORE
+        cursor = box.next_link();
+        setfield(bool, cursor, "ready", true);
+        i = 2;
+        while ((i < size)) {
+            cursor = cursor.next_link();
+            i = (i + 1);
+        }
+        setfield(int, cursor, "count", 999);
+        return 0; // STOP_AFTER
+    }
+}

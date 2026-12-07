@@ -1,0 +1,36 @@
+// The debugger captures both graphs independently while the program is paused.
+class Node (int count; bool ready; Node child; Node peer;) [
+    Node(int initial) { count = initial; }
+] { }
+
+class Tagged extends Node (String label;) [
+    Tagged(String initial) { super(0); label = initial; }
+] { }
+
+class Main () {
+    int main() {
+        Node box, child, junk;
+        int i;
+        junk = new Node(0);
+        junk = null;
+        box = new Node(1);
+        child = new Tagged("draft");
+        setfield(Node, box, "child", child);
+        setfield(Node, box, "peer", child);
+        setfield(Node, child, "peer", box);
+
+        setfield(int, box, "count", 2); // STOP_BEFORE
+        setfield(int, child, "count", 6);
+        setfield(bool, child, "ready", true);
+        setfield(String, child, "label", "live");
+        setfield(Node, box, "peer", null);
+
+        // A small poisoned heap compacts the two live objects.
+        i = 0;
+        while ((i < 512)) {
+            junk = new Node(i);
+            i = (i + 1);
+        }
+        return 0; // STOP_AFTER
+    }
+}
