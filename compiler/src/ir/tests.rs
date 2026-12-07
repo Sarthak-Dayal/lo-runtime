@@ -1763,6 +1763,45 @@ fn reflect_allocates_after_validation_and_stores_only_static_metadata() {
 }
 
 #[test]
+fn reflection_shares_identical_ordered_field_layouts() {
+    let p = lowered(
+        r#"class Link () { }
+        class OtherLink () { }
+        class First (String label; int count; Link next;) { }
+        class Child extends First () [ Child() { super("", 0, null); } ] { }
+        class Second (String label; int count; Link next;) { }
+        class ChangedName (String title; int count; Link next;) { }
+        class ChangedType (String label; bool count; Link next;) { }
+        class ChangedReference (String label; int count; OtherLink next;) { }
+        class ChangedOrder (int count; String label; Link next;) { }
+        class Main () {
+            int main() {
+                ReflectInfo info;
+                info = reflect(allocate(First, "First"));
+                return info.field_count();
+            }
+        }"#,
+        DebugMode::Off,
+    );
+
+    let field_array = |class: &str| {
+        let name = format!("lo_reflect_class_{}_{class}", class.len());
+        let id = p.find_symbol(&name).unwrap();
+        let metadata = p.data.iter().find(|data| data.symbol == id).unwrap();
+        match metadata.items[3] {
+            DataItem::Addr(array) => array,
+            ref other => panic!("{class} has no field array: {other:?}"),
+        }
+    };
+    let first = field_array("First");
+    assert_eq!(field_array("Child"), first);
+    assert_eq!(field_array("Second"), first);
+    for class in ["ChangedName", "ChangedType", "ChangedReference", "ChangedOrder"] {
+        assert_ne!(field_array(class), first, "{class}");
+    }
+}
+
+#[test]
 fn reflect_info_helpers_do_not_leak_into_nonreflection_programs() {
     let plain = lowered("class Main () { int main() { return 0; } }", DebugMode::Off);
     assert!(!plain

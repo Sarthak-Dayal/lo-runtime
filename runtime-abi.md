@@ -386,6 +386,9 @@ have zero count and a null pointer. Each kind of record is emitted only when
 the program uses the form that needs it: method records for `invoke`,
 constructor records for `new_instance`; otherwise the count is zero.
 
+Classes with the same ordered field names, offsets, and type tags can share
+one immutable field record array.
+
 A class has one method record per vtable slot, in slot order, so an inherited
 or overridden method appears once. The code pointer is the implementation that
 class's vtable holds for the slot, so the runtime never reads the vtable.
