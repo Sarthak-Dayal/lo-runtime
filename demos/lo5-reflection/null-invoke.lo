@@ -1,0 +1,27 @@
+class Worker () {
+    int run(int value) { return value; }
+}
+
+class Main () {
+    Worker receiver() {
+        out.print_string("receiver evaluated");
+        out.println();
+        return null;
+    }
+
+    String method() {
+        out.print_string("method name evaluated");
+        out.println();
+        return "missing";
+    }
+
+    int argument() {
+        out.print_string("argument evaluated");
+        out.println();
+        return 9;
+    }
+
+    int main() {
+        return invoke(int, this.receiver(), this.method(), this.argument());
+    }
+}

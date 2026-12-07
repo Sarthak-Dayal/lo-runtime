@@ -1,0 +1,48 @@
+class Task (int priority; String label; bool ready;) [
+    Task() { this(2, "base"); }
+    Task(int value, String initial) {
+        priority = value;
+        label = initial;
+        ready = true;
+    }
+] { }
+
+class CachedTask extends Task () [
+    CachedTask() { this(7); }
+    CachedTask(int value) { super(value, "cache"); }
+] { }
+
+class Main () {
+    int main() {
+        String name;
+        Task defaults, constructed;
+        if ((in.read_int() = 0)) {
+            name = "Task";
+        } else {
+            name = "CachedTask";
+        }
+        defaults = allocate(Task, name);
+        constructed = new_instance(Task, name);
+
+        out.print_string("selected class ");
+        out.print_string(name);
+        out.println();
+
+        out.print_string("allocate priority ");
+        out.print_int(getfield(int, defaults, "priority"));
+        out.print_string(", label [");
+        out.print_string(getfield(String, defaults, "label"));
+        out.print_string("], ready ");
+        out.print_bool(getfield(bool, defaults, "ready"));
+        out.println();
+
+        out.print_string("new_instance priority ");
+        out.print_int(getfield(int, constructed, "priority"));
+        out.print_string(", label [");
+        out.print_string(getfield(String, constructed, "label"));
+        out.print_string("], ready ");
+        out.print_bool(getfield(bool, constructed, "ready"));
+        out.println();
+        return 0;
+    }
+}

@@ -1,0 +1,36 @@
+class Key () { }
+class PrivateKey extends Key () [ PrivateKey() { super(); } ] { }
+
+class Gate () [
+    Gate(PrivateKey key) {
+        out.print_string("Gate constructor ran");
+        out.println();
+    }
+] { }
+
+class Main () {
+    Key load_key() {
+        Key key;
+        ReflectInfo info;
+        key = new PrivateKey();
+        info = reflect(key);
+        out.print_string("argument evaluated with runtime class ");
+        out.print_string(info.class_name());
+        out.println();
+        return key;
+    }
+
+    int main() {
+        Key key;
+        Gate gate;
+        key = this.load_key();
+        out.print_string("passing a PrivateKey cast");
+        out.println();
+        gate = new_instance(Gate, "Gate", ((PrivateKey) key));
+
+        out.print_string("passing an expression declared as Key");
+        out.println();
+        gate = new_instance(Gate, "Gate", this.load_key());
+        return 0;
+    }
+}

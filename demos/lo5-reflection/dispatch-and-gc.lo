@@ -1,0 +1,82 @@
+class Cell (Cell next;) {
+    Cell link() { return next; }
+}
+
+class Metric (int units; String label; Cell chain;) [
+    Metric(int n, String text, Cell root) {
+        units = n;
+        label = text;
+        chain = root;
+    }
+] {
+    int score(int factor) { return (units * factor); }
+}
+
+class BulkMetric extends Metric () [
+    BulkMetric(Cell root) { super(7, "bulk", root); }
+] {
+    int score(int factor) { return ((units * factor) + 1); }
+}
+
+class Main () {
+    int main() {
+        int i, score;
+        Cell chain;
+        Metric receiver;
+        ReflectInfo info;
+        String method;
+        i = 0;
+        while ((i < 200)) {
+            chain = new Cell(chain);
+            i = (i + 1);
+        }
+        receiver = new BulkMetric(chain);
+        chain = null;
+
+        setfield(int, receiver, "units", 9);
+        method = ("sco" + "re");
+        score = invoke(int, receiver, method, 3);
+        out.print_string("override result ");
+        out.print_int(score);
+        out.println();
+        info = reflect(receiver);
+        receiver = null;
+
+        // Each chain uses 4,800 bytes of the runner's 8 KiB heap. The second
+        // chain fits only if collection can reclaim cells from the first.
+        i = 0;
+        while ((i < 200)) {
+            chain = new Cell(chain);
+            i = (i + 1);
+        }
+        i = 0;
+        while ((i < 200)) {
+            chain = chain.link();
+            i = (i + 1);
+        }
+        out.print_string("replacement chain ends after 200 links ");
+        out.print_bool((chain = null));
+        out.println();
+
+        out.print_string("schema after GC ");
+        out.print_string(info.class_name());
+        out.print_string(" extends ");
+        out.print_string(info.parent_name());
+        out.println();
+
+        out.print_string("first field ");
+        out.print_string(info.field_name(0));
+        out.print_string(" has type ");
+        out.print_string(info.field_type(0));
+        out.println();
+
+        out.print_string("first method ");
+        out.print_string(info.method_name(0));
+        out.print_string(" takes ");
+        out.print_string(info.method_param_type(0, 0));
+        out.print_string(" and returns ");
+        out.print_string(info.method_return(0));
+        out.println();
+        return 0;
+    }
+}

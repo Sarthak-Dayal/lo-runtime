@@ -1,0 +1,28 @@
+class Resource () { }
+class InboundFile extends Resource () [ InboundFile() { super(); } ] { }
+class OutboundFile extends Resource () [ OutboundFile() { super(); } ] { }
+class Slot (InboundFile value;) { }
+
+class Main () {
+    int main() {
+        Slot slot;
+        Resource value;
+        ReflectInfo info;
+        slot = new Slot(null);
+
+        value = new InboundFile();
+        setfield(Resource, slot, "value", value);
+        info = reflect(getfield(Resource, slot, "value"));
+        out.print_string("stored ");
+        out.print_string(info.class_name());
+        out.println();
+
+        value = new OutboundFile();
+        info = reflect(value);
+        out.print_string("attempting to store ");
+        out.print_string(info.class_name());
+        out.println();
+        setfield(Resource, slot, "value", value);
+        return 0;
+    }
+}

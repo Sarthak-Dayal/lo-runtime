@@ -1,0 +1,52 @@
+class Parcel (String label; int units;) { }
+
+class ParcelView extends Parcel () [
+    ParcelView() { super("view", 23); }
+] { }
+
+class Manifest (String label; int units;) { }
+class FlagParcel (String label; bool units;) { }
+
+class Main () {
+    int main() {
+        Parcel parcel;
+        ParcelView view;
+        Manifest manifest;
+        FlagParcel flag;
+        ReflectInfo info;
+        parcel = allocate(Parcel, "Parcel");
+        view = new ParcelView();
+        manifest = allocate(Manifest, "Manifest");
+        flag = allocate(FlagParcel, "FlagParcel");
+        setfield(int, parcel, "units", 3);
+        setfield(int, manifest, "units", 11);
+        setfield(bool, flag, "units", true);
+
+        info = reflect(parcel);
+        out.print_string(info.class_name());
+        out.print_string(" has units ");
+        out.print_int(getfield(int, parcel, "units"));
+        out.println();
+
+        info = reflect(view);
+        out.print_string(info.class_name());
+        out.print_string(" has units ");
+        out.print_int(getfield(int, view, "units"));
+        out.println();
+
+        info = reflect(manifest);
+        out.print_string(info.class_name());
+        out.print_string(" has units ");
+        out.print_int(getfield(int, manifest, "units"));
+        out.println();
+
+        info = reflect(flag);
+        out.print_string(info.class_name());
+        out.print_string(" has units of type ");
+        out.print_string(info.field_type(1));
+        out.print_string(" and value ");
+        out.print_bool(getfield(bool, flag, "units"));
+        out.println();
+        return 0;
+    }
+}

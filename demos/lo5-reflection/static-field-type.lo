@@ -1,0 +1,10 @@
+class Counter (int units;) { }
+
+class Main () {
+    int main() {
+        Counter counter;
+        counter = new Counter(1);
+        setfield(int, counter, "units", true);
+        return 0;
+    }
+}
