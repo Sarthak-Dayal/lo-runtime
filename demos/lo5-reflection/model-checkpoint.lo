@@ -1,0 +1,152 @@
+class Classifier () {
+    int x_weight() { return 0; }
+    int y_weight() { return 0; }
+    int intercept() { return 0; }
+
+    int score(int x, int y) {
+        return (((this.x_weight() * x) + (this.y_weight() * y)) + this.intercept());
+    }
+
+    int predict(int x, int y) {
+        if ((0 < this.score(x, y))) { return 1; } else { return 0; }
+    }
+}
+
+class Perceptron extends Classifier (int weight_x; int weight_y; int bias;) [
+    Perceptron() { super(); }
+] {
+    int x_weight() { return weight_x; }
+    int y_weight() { return weight_y; }
+    int intercept() { return bias; }
+
+    void observe(int x, int y, int label) {
+        int error;
+        error = (label - this.predict(x, y));
+        weight_x = (weight_x + (error * x));
+        weight_y = (weight_y + (error * y));
+        bias = (bias + error);
+    }
+}
+
+class RestoredPerceptron extends Classifier (int bias; int weight_y; int weight_x;) [
+    RestoredPerceptron() { super(); }
+] {
+    int x_weight() { return weight_x; }
+    int y_weight() { return weight_y; }
+    int intercept() { return bias; }
+}
+
+class Main () {
+    int label(int x, int y) {
+        if ((3 < ((2 * x) + y))) { return 1; } else { return 0; }
+    }
+
+    void train(Perceptron model) {
+        int epoch, x, y;
+        epoch = 0;
+        while ((epoch < 12)) {
+            x = 0;
+            while ((x < 4)) {
+                // Train on the even squares of the feature grid.
+                y = (x % 2);
+                while ((y < 4)) {
+                    model.observe(x, y, this.label(x, y));
+                    y = (y + 2);
+                }
+                x = (x + 1);
+            }
+            epoch = (epoch + 1);
+        }
+    }
+
+    void save(Classifier model) {
+        ReflectInfo schema;
+        String name;
+        int i;
+        schema = reflect(model);
+        out.print_string("lo-perceptron-v1");
+        out.println();
+        i = 0;
+        while ((i < schema.field_count())) {
+            name = schema.field_name(i);
+            out.print_string(name);
+            out.print_string("=");
+            out.print_int(getfield(int, model, name));
+            out.println();
+            i = (i + 1);
+        }
+    }
+
+    Classifier load() {
+        Classifier model;
+        model = allocate(Classifier, "RestoredPerceptron");
+        // The runner decodes checkpoint names into this integer stream.
+        setfield(int, model, "bias", in.read_int());
+        setfield(int, model, "weight_x", in.read_int());
+        setfield(int, model, "weight_y", in.read_int());
+        return model;
+    }
+
+    void report_layout(Classifier model) {
+        ReflectInfo schema;
+        int i;
+        schema = reflect(model);
+        out.print_string(schema.class_name());
+        i = 0;
+        while ((i < schema.field_count())) {
+            out.print_string(" ");
+            out.print_string(schema.field_name(i));
+            i = (i + 1);
+        }
+        out.println();
+    }
+
+    void evaluate(Classifier model) {
+        int x, y, prediction, expected, correct;
+        correct = 0;
+        out.print_string("x y score predicted expected");
+        out.println();
+        x = 0;
+        while ((x < 4)) {
+            // Hold out the odd squares, including points near the boundary.
+            y = (1 - (x % 2));
+            while ((y < 4)) {
+                prediction = model.predict(x, y);
+                expected = this.label(x, y);
+                if ((prediction = expected)) { correct = (correct + 1); } else { ; }
+                out.print_int(x);
+                out.print_string(" ");
+                out.print_int(y);
+                out.print_string(" ");
+                out.print_int(model.score(x, y));
+                out.print_string(" ");
+                out.print_int(prediction);
+                out.print_string(" ");
+                out.print_int(expected);
+                out.println();
+                y = (y + 2);
+            }
+            x = (x + 1);
+        }
+        out.print_string("held-out matches ");
+        out.print_int(correct);
+        out.print_string("/8");
+        out.println();
+    }
+
+    int main() {
+        Classifier model;
+        Perceptron trained;
+        if ((in.read_int() = 0)) {
+            trained = new Perceptron();
+            this.train(trained);
+            this.save(trained);
+            model = trained;
+        } else {
+            model = this.load();
+        }
+        this.report_layout(model);
+        this.evaluate(model);
+        return 0;
+    }
+}

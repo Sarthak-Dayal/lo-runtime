@@ -3,7 +3,7 @@ set -euo pipefail
 
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd -- "$here/../.." && pwd)
-cases=(construction dispatch-and-gc shared-layout static-field-type
+cases=(construction dispatch-and-gc shared-layout model-checkpoint static-field-type
        constructor-static-type field-runtime-type null-invoke)
 
 if [[ ${1:-} == --list ]]; then
@@ -30,6 +30,14 @@ fi
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 
+compile_native() {
+    "$compiler" --native "$here/$1.lo" "$work/$1" --runtime "$runtime" --linear-scan
+}
+
+run_native() {
+    LO_HEAP_SIZE=8192 LO_GC_POISON=1 timeout 15 "$work/$1"
+}
+
 run_case() {
     local name=$1 stage=$2 expected_status=$3
     local expected_stdout=$4 expected_stderr=$5 input=${6:-}
@@ -39,10 +47,9 @@ run_case() {
     if [[ $stage == check ]]; then
         "$compiler" --check "$source" >"$work/out" 2>"$work/err" || status=$?
     else
-        "$compiler" --native "$source" "$work/$name" --runtime "$runtime" --linear-scan
+        compile_native "$name"
         printf '%s\n' "$input" >"$work/in"
-        LO_HEAP_SIZE=8192 LO_GC_POISON=1 timeout 15 "$work/$name" \
-            <"$work/in" >"$work/out" 2>"$work/err" || status=$?
+        run_native "$name" <"$work/in" >"$work/out" 2>"$work/err" || status=$?
     fi
     cat "$work/out" "$work/err"
     stdout=$(<"$work/out")
@@ -86,6 +93,58 @@ show_shared_layout() {
     fi
 }
 
+model_checkpoint() {
+    local trained="$work/trained.out" restored="$work/restored.out"
+    local checkpoint="$work/model.checkpoint"
+    local before="$work/before.out" after="$work/after.out"
+    local trained_layout restored_layout
+
+    printf '\n=== model-checkpoint ===\n'
+    compile_native model-checkpoint
+    printf '0\n' | run_native model-checkpoint >"$trained"
+    head -n 4 "$trained" >"$checkpoint"
+    printf 'Saved checkpoint\n'
+    cat "$checkpoint"
+
+    # The Live Oak input API reads integers. The host decodes the named
+    # records into bias, weight_x, weight_y order for the restore process.
+    if ! awk -F= '
+        NR == 1 { header = ($0 == "lo-perceptron-v1"); next }
+        NF != 2 || $1 !~ /^(bias|weight_x|weight_y)$/ ||
+            $2 !~ /^-?[0-9]+$/ || ($1 in values) { invalid = 1; next }
+        { values[$1] = $2 }
+        END {
+            if (!header || invalid || NR != 4) exit 1
+            print 1
+            print values["bias"]
+            print values["weight_x"]
+            print values["weight_y"]
+        }
+    ' "$checkpoint" >"$work/restore.in"; then
+        printf '%s\n' "Invalid perceptron checkpoint" >&2
+        return 1
+    fi
+    run_native model-checkpoint <"$work/restore.in" >"$restored"
+
+    trained_layout=$(sed -n '5p' "$trained")
+    restored_layout=$(head -n 1 "$restored")
+    tail -n +6 "$trained" >"$before"
+    tail -n +2 "$restored" >"$after"
+    printf 'Trained field order  %s\n' "$trained_layout"
+    printf 'Restored field order %s\n' "$restored_layout"
+    cat "$after"
+
+    if [[ $trained_layout != 'Perceptron weight_x weight_y bias' ||
+          $restored_layout != 'RestoredPerceptron bias weight_y weight_x' ||
+          $(tail -n 1 "$after") != 'held-out matches 8/8' ]] ||
+       ! cmp -s "$before" "$after"; then
+        printf '%s\n' "Checkpoint verification failed" >&2
+        diff -u "$before" "$after" >&2 || :
+        return 1
+    fi
+    printf '%s\n' "Verified identical scores and predictions in a fresh process"
+}
+
 for name in "$@"; do
     case "$name" in
         construction)
@@ -106,6 +165,9 @@ ParcelView has units 23
 Manifest has units 11
 FlagParcel has units of type bool and value true' ''
             show_shared_layout
+            ;;
+        model-checkpoint)
+            model_checkpoint
             ;;
         static-field-type)
             run_case "$name" check 1 '' '[E_REFLECT_VALUE_TYPE]'
