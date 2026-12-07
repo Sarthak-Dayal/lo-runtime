@@ -1,10 +1,36 @@
-class Classifier () {
-    int x_weight() { return 0; }
-    int y_weight() { return 0; }
+class CheckpointRecord () { }
+
+class Weights extends CheckpointRecord (int weight_x; int weight_y; int weight_xy;) [
+    Weights() { super(); }
+] {
+    int x_weight() { return weight_x; }
+    int y_weight() { return weight_y; }
+    int interaction_weight() { return weight_xy; }
+
+    void adjust(int x, int y, int error) {
+        weight_x = (weight_x + (error * x));
+        weight_y = (weight_y + (error * y));
+        weight_xy = (weight_xy + (error * (x * y)));
+    }
+}
+
+class Classifier extends CheckpointRecord () [
+    Classifier() { super(); }
+] {
+    Weights parameters() { return null; }
     int intercept() { return 0; }
 
+    int center(int feature) { return ((2 * feature) - 3); }
+
     int score(int x, int y) {
-        return (((this.x_weight() * x) + (this.y_weight() * y)) + this.intercept());
+        int u, v, linear, interaction;
+        Weights weights;
+        u = this.center(x);
+        v = this.center(y);
+        weights = this.parameters();
+        linear = ((weights.x_weight() * u) + (weights.y_weight() * v));
+        interaction = (weights.interaction_weight() * (u * v));
+        return ((linear + interaction) + this.intercept());
     }
 
     int predict(int x, int y) {
@@ -12,33 +38,31 @@ class Classifier () {
     }
 }
 
-class Perceptron extends Classifier (int weight_x; int weight_y; int bias;) [
-    Perceptron() { super(); }
+class Perceptron extends Classifier (int bias; Weights weights;) [
+    Perceptron(Weights initial) { super(); weights = initial; }
 ] {
-    int x_weight() { return weight_x; }
-    int y_weight() { return weight_y; }
+    Weights parameters() { return weights; }
     int intercept() { return bias; }
 
     void observe(int x, int y, int label) {
         int error;
         error = (label - this.predict(x, y));
-        weight_x = (weight_x + (error * x));
-        weight_y = (weight_y + (error * y));
+        weights.adjust(this.center(x), this.center(y), error);
         bias = (bias + error);
     }
 }
 
-class RestoredPerceptron extends Classifier (int bias; int weight_y; int weight_x;) [
-    RestoredPerceptron() { super(); }
+class RestoredPerceptron extends Classifier (Weights weights; int bias;) [
+    RestoredPerceptron(Weights initial) { super(); weights = initial; }
 ] {
-    int x_weight() { return weight_x; }
-    int y_weight() { return weight_y; }
+    Weights parameters() { return weights; }
     int intercept() { return bias; }
 }
 
 class Main () {
     int label(int x, int y) {
-        if ((3 < ((2 * x) + y))) { return 1; } else { return 0; }
+        // A point is positive when exactly one feature is below two.
+        if (((x / 2) = (y / 2))) { return 0; } else { return 1; }
     }
 
     void train(Perceptron model) {
@@ -47,8 +71,8 @@ class Main () {
         while ((epoch < 12)) {
             x = 0;
             while ((x < 4)) {
-                // Train on the even squares of the feature grid.
-                y = (x % 2);
+                // Train on the squares where x + y is odd.
+                y = (1 - (x % 2));
                 while ((y < 4)) {
                     model.observe(x, y, this.label(x, y));
                     y = (y + 2);
@@ -59,31 +83,41 @@ class Main () {
         }
     }
 
-    void save(Classifier model) {
+    void write_fields(CheckpointRecord record, String prefix) {
         ReflectInfo schema;
-        String name;
+        CheckpointRecord child;
+        String name, path;
         int i;
-        schema = reflect(model);
-        out.print_string("lo-perceptron-v1");
-        out.println();
+        schema = reflect(record);
         i = 0;
         while ((i < schema.field_count())) {
             name = schema.field_name(i);
-            out.print_string(name);
-            out.print_string("=");
-            out.print_int(getfield(int, model, name));
-            out.println();
+            path = (prefix + name);
+            if ((schema.field_type(i) = "int")) {
+                out.print_string(path);
+                out.print_string("=");
+                out.print_int(getfield(int, record, name));
+                out.println();
+            } else {
+                child = getfield(CheckpointRecord, record, name);
+                this.write_fields(child, (path + "."));
+            }
             i = (i + 1);
         }
     }
 
     Classifier load() {
         Classifier model;
+        Weights weights;
         model = allocate(Classifier, "RestoredPerceptron");
-        // The runner decodes checkpoint names into this integer stream.
+        weights = allocate(Weights, "Weights");
+        setfield(Weights, model, "weights", weights);
+
+        // The runner decodes the named checkpoint into this integer stream.
         setfield(int, model, "bias", in.read_int());
-        setfield(int, model, "weight_x", in.read_int());
-        setfield(int, model, "weight_y", in.read_int());
+        setfield(int, weights, "weight_xy", in.read_int());
+        setfield(int, weights, "weight_y", in.read_int());
+        setfield(int, weights, "weight_x", in.read_int());
         return model;
     }
 
@@ -108,8 +142,8 @@ class Main () {
         out.println();
         x = 0;
         while ((x < 4)) {
-            // Hold out the odd squares, including points near the boundary.
-            y = (1 - (x % 2));
+            // Hold out the squares where x + y is even.
+            y = (x % 2);
             while ((y < 4)) {
                 prediction = model.predict(x, y);
                 expected = this.label(x, y);
@@ -138,9 +172,12 @@ class Main () {
         Classifier model;
         Perceptron trained;
         if ((in.read_int() = 0)) {
-            trained = new Perceptron();
+            trained = new Perceptron(new Weights());
             this.train(trained);
-            this.save(trained);
+            out.print_string("lo-perceptron-v2");
+            out.println();
+            this.write_fields(trained, "");
+            out.println();
             model = trained;
         } else {
             model = this.load();

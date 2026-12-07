@@ -95,30 +95,32 @@ show_shared_layout() {
 
 model_checkpoint() {
     local trained="$work/trained.out" restored="$work/restored.out"
-    local checkpoint="$work/model.checkpoint"
+    local checkpoint="$work/model.checkpoint" trained_report="$work/trained-report.out"
     local before="$work/before.out" after="$work/after.out"
     local trained_layout restored_layout
 
     printf '\n=== model-checkpoint ===\n'
     compile_native model-checkpoint
     printf '0\n' | run_native model-checkpoint >"$trained"
-    head -n 4 "$trained" >"$checkpoint"
+    sed '/^$/,$d' "$trained" >"$checkpoint"
+    sed '1,/^$/d' "$trained" >"$trained_report"
     printf 'Saved checkpoint\n'
     cat "$checkpoint"
 
-    # The Live Oak input API reads integers. The host decodes the named
-    # records into bias, weight_x, weight_y order for the restore process.
+    # The Live Oak input API reads integers. The host decodes the field
+    # paths into the order expected by the restore process.
     if ! awk -F= '
-        NR == 1 { header = ($0 == "lo-perceptron-v1"); next }
-        NF != 2 || $1 !~ /^(bias|weight_x|weight_y)$/ ||
+        NR == 1 { header = ($0 == "lo-perceptron-v2"); next }
+        NF != 2 || $1 !~ /^(bias|weights\.(weight_x|weight_y|weight_xy))$/ ||
             $2 !~ /^-?[0-9]+$/ || ($1 in values) { invalid = 1; next }
         { values[$1] = $2 }
         END {
-            if (!header || invalid || NR != 4) exit 1
+            if (!header || invalid || NR != 5) exit 1
             print 1
             print values["bias"]
-            print values["weight_x"]
-            print values["weight_y"]
+            print values["weights.weight_xy"]
+            print values["weights.weight_y"]
+            print values["weights.weight_x"]
         }
     ' "$checkpoint" >"$work/restore.in"; then
         printf '%s\n' "Invalid perceptron checkpoint" >&2
@@ -126,16 +128,16 @@ model_checkpoint() {
     fi
     run_native model-checkpoint <"$work/restore.in" >"$restored"
 
-    trained_layout=$(sed -n '5p' "$trained")
+    trained_layout=$(head -n 1 "$trained_report")
     restored_layout=$(head -n 1 "$restored")
-    tail -n +6 "$trained" >"$before"
+    tail -n +2 "$trained_report" >"$before"
     tail -n +2 "$restored" >"$after"
     printf 'Trained field order  %s\n' "$trained_layout"
     printf 'Restored field order %s\n' "$restored_layout"
     cat "$after"
 
-    if [[ $trained_layout != 'Perceptron weight_x weight_y bias' ||
-          $restored_layout != 'RestoredPerceptron bias weight_y weight_x' ||
+    if [[ $trained_layout != 'Perceptron bias weights' ||
+          $restored_layout != 'RestoredPerceptron weights bias' ||
           $(tail -n 1 "$after") != 'held-out matches 8/8' ]] ||
        ! cmp -s "$before" "$after"; then
         printf '%s\n' "Checkpoint verification failed" >&2
