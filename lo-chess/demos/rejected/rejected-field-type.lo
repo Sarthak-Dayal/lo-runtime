@@ -1,0 +1,9 @@
+// The requested primitive type must equal the field's declared type.
+// expected exit code: 140
+class Box (int count;) { }
+class Main () {
+    int main() {
+        out.print_bool(getfield(bool, new Box(1), "count"));
+        return 0;
+    }
+}

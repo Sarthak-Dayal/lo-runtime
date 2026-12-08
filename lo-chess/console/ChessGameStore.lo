@@ -1,0 +1,57 @@
+class ChessGameStore extends GameStore (
+    Serializer serializer;
+    SnapshotFile disk;
+    SnapshotCodec codec;
+    ChessSnapshotCheck positionCheck;
+) [
+    ChessGameStore(Serializer graphSerializer, SerialTypes types) {
+        super();
+        serializer = graphSerializer;
+        disk = new SnapshotFile();
+        codec = new SnapshotCodec(types);
+        positionCheck = new ChessSnapshotCheck();
+    }
+] {
+    String save(Game game) {
+        SerialSnapshot snapshot;
+        snapshot = serializer.capture(game);
+        if ((snapshot = null)) {
+            err.print_string(serializer.error());
+            err.println();
+            return "";
+        } else { ; }
+        return disk.write(codec.encode(snapshot));
+    }
+
+    void newGame() { disk.newGame(); }
+
+    Game load(String name) {
+        String data;
+        SerialSnapshot snapshot;
+        Serial root;
+        Game game;
+        data = disk.read(name);
+        if ((data = "")) { return null; } else { ; }
+        snapshot = codec.decode(data);
+        if ((snapshot = null)) {
+            err.print_string("Invalid chess snapshot format.");
+            err.println();
+            return null;
+        } else { ; }
+        root = serializer.restore(snapshot);
+        if ((root = null)) {
+            err.print_string(serializer.error());
+            err.println();
+            return null;
+        } else { ; }
+        if ((!(root instanceof Game))) { return null; } else { ; }
+        game = ((Game) root);
+        if ((!positionCheck.valid(game))) {
+            err.print_string("Invalid chess position in snapshot.");
+            err.println();
+            return null;
+        } else { ; }
+        disk.acceptLoaded();
+        return game;
+    }
+}

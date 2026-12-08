@@ -1,0 +1,44 @@
+// A candidate owns the references needed to reverse all of its board writes.
+class Candidate (
+    Square source, destination, captureSquare, rookSource, rookDestination;
+    Piece mover, captured, rook;
+) {
+    void apply() {
+        source.place(null);
+        captureSquare.place(null);
+        destination.place(mover);
+        if ((!(rook = null))) {
+            rookSource.place(null);
+            rookDestination.place(rook);
+        } else { ; }
+    }
+
+    void revokeCastling() {
+        mover.setCastling(false);
+        if ((!(rook = null))) { rook.setCastling(false); } else { ; }
+    }
+
+    void undo() {
+        destination.place(null);
+        captureSquare.place(captured);
+        source.place(mover);
+        if ((!(rook = null))) {
+            rookDestination.place(null);
+            rookSource.place(rook);
+        } else { ; }
+    }
+
+    MoveRecord record(String resultingKind, MoveRecord previous) {
+        String capturedKind;
+        int capturedIndex;
+        capturedKind = "";
+        capturedIndex = (~1);
+        if ((!(captured = null))) {
+            capturedKind = captured.kindOf();
+            capturedIndex = captureSquare.indexOf();
+        } else { ; }
+        return new MoveRecord(source.indexOf(), destination.indexOf(),
+                              mover.isWhite(), mover.kindOf(), resultingKind,
+                              capturedKind, capturedIndex, previous);
+    }
+}

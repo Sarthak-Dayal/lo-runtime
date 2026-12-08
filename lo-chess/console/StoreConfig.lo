@@ -1,0 +1,24 @@
+class StoreConfig () {
+    GameStore open() {
+        SerialTypes types;
+        bool registered;
+        types = new SerialTypes();
+        registered = types.register(allocate(Game, "Game"));
+        registered = (registered & types.register(allocate(Board, "Board")));
+        registered = (registered & types.register(allocate(Square, "Square")));
+        registered = (registered & types.register(allocate(Piece, "Piece")));
+        registered = (registered & types.register(allocate(Pawn, "Pawn")));
+        registered = (registered & types.register(allocate(Knight, "Knight")));
+        registered = (registered & types.register(allocate(Bishop, "Bishop")));
+        registered = (registered & types.register(allocate(Rook, "Rook")));
+        registered = (registered & types.register(allocate(Queen, "Queen")));
+        registered = (registered & types.register(allocate(King, "King")));
+        registered = (registered & types.register(allocate(MoveRecord, "MoveRecord")));
+        if ((!registered)) {
+            err.print_string("Could not configure the chess serializer.");
+            err.println();
+            return new GameStore();
+        } else { ; }
+        return new ChessGameStore(new Serializer(types), types);
+    }
+}

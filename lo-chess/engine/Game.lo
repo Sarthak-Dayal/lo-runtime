@@ -1,0 +1,298 @@
+// Owns the position, turn, special-move rights, outcome, and history.
+class Game extends Serial (
+    Board board;
+    bool whiteTurn;
+    int enPassant;
+    String result;
+    MoveRecord history;
+) [
+    Game() {
+        this(new Board(), 1, true);
+        board.setup();
+        board.enableStartingCastles();
+    }
+    Game(Board position, int turn, bool castleRights) {
+        super();
+        board = position;
+        whiteTurn = (turn = 1);
+        if (castleRights) { board.enableStartingCastles(); } else { ; }
+        enPassant = (~1);
+        result = "Playing";
+        history = null;
+    }
+] {
+    int sideToMove() { return (whiteTurn ? 1 : (~1)); }
+    String status() { return result; }
+    MoveRecord moveHistory() { return history; }
+    Piece pieceAt(int index) { return board.pieceAt(index); }
+
+    // Empty promotion requests an ordinary move. Rejections leave Game intact.
+    String play(int source, int destination, String promotion) {
+        Square target;
+        Candidate move;
+        Piece mover;
+        String kind;
+        if ((!(result = "Playing"))) { return "Game is over."; } else { ; }
+        target = board.squareAt(destination);
+        move = this.candidate(board.squareAt(source), target, this.sideToMove());
+        if ((move = null)) { return "Illegal move."; } else { ; }
+        if ((!this.kingSafeAfter(move, this.sideToMove()))) { return "Your king would be in check."; } else { ; }
+        if (this.promotes(source, destination)) {
+            if ((!this.promotionKind(promotion))) { return "Choose a promotion piece."; } else { ; }
+            kind = promotion;
+        } else {
+            if ((!(promotion = ""))) { return "This move does not promote."; } else { ; }
+            mover = board.pieceAt(source);
+            kind = mover.kindOf();
+        }
+        history = move.record(kind, history);
+        move.apply();
+        move.revokeCastling();
+        if ((!(promotion = ""))) { target.place(new_instance(Piece, kind, whiteTurn)); } else { ; }
+        this.updateRights(history);
+        whiteTurn = (!whiteTurn);
+        this.refreshResult();
+        return "";
+    }
+
+    void refreshResult() {
+        result = "Playing";
+        if ((!this.hasLegalReply())) {
+            if (this.inCheck(this.sideToMove())) {
+                result = ((this.sideToMove() = 1) ? "Black wins by checkmate." : "White wins by checkmate.");
+            } else {
+                result = "Draw by stalemate.";
+            }
+        } else { ; }
+    }
+
+    bool introducesCheck(bool whiteWasInCheck, bool blackWasInCheck) {
+        return (((!whiteWasInCheck) & this.inCheck(1)) |
+                ((!blackWasInCheck) & this.inCheck((~1))));
+    }
+
+    void finishPieceEdit() {
+        enPassant = (~1);
+        this.refreshResult();
+    }
+
+    bool homeForCastling(Piece piece, int index) {
+        if ((piece instanceof King)) { return (index = (piece.isWhite() ? 4 : 60)); } else { ; }
+        return ((piece instanceof Rook) &
+                (piece.isWhite() ? ((index = 0) | (index = 7)) : ((index = 56) | (index = 63))));
+    }
+
+    // Attacks and check detection
+    int absolute(int n) { return ((n < 0) ? (~n) : n); }
+    int direction(int n) {
+        if ((n = 0)) { return 0; } else { ; }
+        return ((n < 0) ? (~1) : 1);
+    }
+
+    bool clearPath(int source, int destination, int rankDelta, int fileDelta) {
+        int step, index;
+        step = ((8 * this.direction(rankDelta)) + this.direction(fileDelta));
+        index = (source + step);
+        while ((!(index = destination))) {
+            if ((!(board.pieceAt(index) = null))) { return false; } else { ; }
+            index = (index + step);
+        }
+        return true;
+    }
+
+    bool squareAttacked(int target, int attacker) {
+        Square square;
+        Piece piece;
+        int rank;
+        rank = 0;
+        while ((rank < 8)) {
+            square = board.rankHead(rank);
+            while ((!(square = null))) {
+                piece = square.pieceAt();
+                if (((!(piece = null)) & (piece.colorOf() = attacker))) {
+                    if (piece.attacks(board, square.indexOf(), target)) {
+                        return true;
+                    } else { ; }
+                } else { ; }
+                square = square.nextInRank();
+            }
+            rank = (rank + 1);
+        }
+        return false;
+    }
+
+    bool inCheck(int color) {
+        Square square;
+        Piece piece;
+        int rank;
+        rank = 0;
+        while ((rank < 8)) {
+            square = board.rankHead(rank);
+            while ((!(square = null))) {
+                piece = square.pieceAt();
+                if (((!(piece = null)) & ((piece.colorOf() = color) & (piece.kindOf() = "King")))) {
+                    return this.squareAttacked(square.indexOf(), (~color));
+                } else { ; }
+                square = square.nextInRank();
+            }
+            rank = (rank + 1);
+        }
+        return false;
+    }
+
+    // Candidate construction and special moves
+    bool castleTransitSafe(Square source, Square transit, Piece king) {
+        int enemy;
+        bool attacked;
+        enemy = (~king.colorOf());
+        if (this.squareAttacked(source.indexOf(), enemy)) { return false; } else { ; }
+        source.place(null);
+        transit.place(king);
+        attacked = this.squareAttacked(transit.indexOf(), enemy);
+        transit.place(null);
+        source.place(king);
+        return (!attacked);
+    }
+
+    Candidate castle(Square source, Square destination, Piece king) {
+        int home, target, step, rookIndex;
+        Piece rook;
+        Square rookSquare, transit;
+        home = ((king.colorOf() = 1) ? 4 : 60);
+        if ((!(source.indexOf() = home))) { return null; } else { ; }
+        target = destination.indexOf();
+        if ((target = (home + 2))) {
+            step = 1;
+            rookIndex = (home + 3);
+        } else {
+            if ((!(target = (home - 2)))) { return null; } else { ; }
+            step = (~1);
+            rookIndex = (home - 4);
+        }
+        if ((!king.canCastle())) { return null; } else { ; }
+        rookSquare = board.squareAt(rookIndex);
+        rook = rookSquare.pieceAt();
+        if (((rook = null) | ((!(rook.colorOf() = king.colorOf())) | (!(rook instanceof Rook))))) {
+            return null;
+        } else { ; }
+        if ((!rook.canCastle())) { return null; } else { ; }
+        if ((!this.clearPath(home, rookIndex, 0, step))) { return null; } else { ; }
+        transit = board.squareAt((home + step));
+        if ((!this.castleTransitSafe(source, transit, king))) { return null; } else { ; }
+        return new Candidate(source, destination, destination, rookSquare, transit, king, null, rook);
+    }
+
+    Candidate pawnMove(Square source, Square destination, Piece pawn, Piece captured) {
+        int start, target, color, forward;
+        Square capture;
+        start = source.indexOf();
+        target = destination.indexOf();
+        color = pawn.colorOf();
+        forward = (color * 8);
+        capture = destination;
+        if (((start % 8) = (target % 8))) {
+            if (((!(captured = null)) | (!(((Pawn) pawn)).canAdvance(board, start, target)))) {
+                return null;
+            } else { ; }
+        } else {
+            if ((!pawn.attacks(board, start, target))) { return null; } else { ; }
+            if ((captured = null)) {
+                if ((!(target = enPassant))) { return null; } else { ; }
+                capture = board.squareAt((target - forward));
+                captured = capture.pieceAt();
+                if (((captured = null) | ((!(captured.colorOf() = (~color))) | (!(captured.kindOf() = "Pawn"))))) {
+                    return null;
+                } else { ; }
+            } else { ; }
+        }
+        return new Candidate(source, destination, capture, null, null, pawn, captured, null);
+    }
+
+    Candidate candidate(Square source, Square destination, int color) {
+        Piece mover, captured;
+        String kind;
+        int start, target;
+        if (((source = null) | ((destination = null) | (source = destination)))) {
+            return null;
+        } else { ; }
+        mover = source.pieceAt();
+        if (((mover = null) | (!(mover.colorOf() = color)))) { return null; } else { ; }
+        captured = destination.pieceAt();
+        if (((!(captured = null)) & ((captured.colorOf() = color) | (captured.kindOf() = "King")))) {
+            return null;
+        } else { ; }
+        kind = mover.kindOf();
+        if ((mover instanceof Pawn)) { return this.pawnMove(source, destination, mover, captured); } else { ; }
+        start = source.indexOf();
+        target = destination.indexOf();
+        if (mover.attacks(board, start, target)) {
+            return new Candidate(source, destination, destination, null, null, mover, captured, null);
+        } else { ; }
+        if ((kind = "King")) { return this.castle(source, destination, mover); } else { ; }
+        return null;
+    }
+
+    // King safety and legal replies
+    bool kingSafeAfter(Candidate move, int color) {
+        bool safe;
+        move.apply();
+        safe = (!this.inCheck(color));
+        move.undo();
+        return safe;
+    }
+
+    bool hasLegalReply() {
+        int rank, targetRank;
+        Square source, destination;
+        Piece mover;
+        Candidate move;
+        rank = 0;
+        while ((rank < 8)) {
+            source = board.rankHead(rank);
+            while ((!(source = null))) {
+                mover = source.pieceAt();
+                if (((!(mover = null)) & (mover.colorOf() = this.sideToMove()))) {
+                    targetRank = 0;
+                    while ((targetRank < 8)) {
+                        destination = board.rankHead(targetRank);
+                        while ((!(destination = null))) {
+                            move = this.candidate(source, destination, this.sideToMove());
+                            if (((!(move = null)) & this.kingSafeAfter(move, this.sideToMove()))) {
+                                return true;
+                            } else { ; }
+                            destination = destination.nextInRank();
+                        }
+                        targetRank = (targetRank + 1);
+                    }
+                } else { ; }
+                source = source.nextInRank();
+            }
+            rank = (rank + 1);
+        }
+        return false;
+    }
+
+    // Promotion and rights updates
+    bool promotes(int source, int destination) {
+        Piece pawn;
+        if (((destination < 0) | (destination > 63))) { return false; } else { ; }
+        pawn = board.pieceAt(source);
+        if (((pawn = null) | (!(pawn.kindOf() = "Pawn")))) { return false; } else { ; }
+        return ((destination / 8) = ((pawn.colorOf() = 1) ? 7 : 0));
+    }
+
+    bool promotionKind(String kind) {
+        return (((kind = "Queen") | (kind = "Rook")) | ((kind = "Bishop") | (kind = "Knight")));
+    }
+
+    void updateRights(MoveRecord record) {
+        int color;
+        String kind;
+        color = record.moverColor();
+        kind = record.beforeKind();
+        enPassant = (~1);
+        if (((kind = "Pawn") & (this.absolute((record.toIndex() - record.fromIndex())) = 16))) {
+            enPassant = (record.fromIndex() + (color * 8));
+        } else { ; }
+    }
+}

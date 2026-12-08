@@ -1,0 +1,30 @@
+// A committed move stores piece kinds by value for history and display.
+class MoveRecord extends Serial (
+    int source, destination;
+    bool white;
+    String originalKind, resultingKind, capturedKind;
+    int capturedAt;
+    MoveRecord previous;
+) [
+    MoveRecord(int from, int to, bool mover, String before, String after,
+               String capture, int captureSquare, MoveRecord older) {
+        super();
+        source = from;
+        destination = to;
+        white = mover;
+        originalKind = before;
+        resultingKind = after;
+        capturedKind = capture;
+        capturedAt = captureSquare;
+        previous = older;
+    }
+] {
+    int fromIndex() { return source; }
+    int toIndex() { return destination; }
+    int moverColor() { return (white ? 1 : (~1)); }
+    String beforeKind() { return originalKind; }
+    String afterKind() { return resultingKind; }
+    String captureKind() { return capturedKind; }
+    int captureIndex() { return capturedAt; }
+    MoveRecord older() { return previous; }
+}

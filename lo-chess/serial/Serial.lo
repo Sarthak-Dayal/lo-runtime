@@ -1,0 +1,2 @@
+// Marker for objects the serializer may traverse and allocate.
+class Serial () { }

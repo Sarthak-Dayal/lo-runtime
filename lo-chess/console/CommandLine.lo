@@ -1,0 +1,283 @@
+// Experimental pure-LO ASCII command tokenizer.
+// The comparison tree finds the greatest prefix+character <= the input.
+class AsciiChoice ( String character; AsciiChoice lower, higher; ) {
+    String text() { return character; }
+    AsciiChoice below() { return lower; }
+    AsciiChoice above() { return higher; }
+}
+
+class CommandToken ( String word; CommandToken following; ) {
+    String text() { return word; }
+    CommandToken next() { return following; }
+}
+
+class CommandTokens ( CommandToken tokens; String problem; ) {
+    CommandToken first() { return tokens; }
+    String error() { return problem; }
+}
+
+class CommandLine ( AsciiChoice alphabet; ) [
+    CommandLine() {
+        alphabet = new AsciiChoice("O",
+            new AsciiChoice("7",
+                new AsciiChoice("+",
+                    new AsciiChoice("%",
+                        new AsciiChoice("\"",
+                            new AsciiChoice("!",
+                                new AsciiChoice(" ",
+                                    null,
+                                    null),
+                                null),
+                            new AsciiChoice("$",
+                                new AsciiChoice("#",
+                                    null,
+                                    null),
+                                null)),
+                        new AsciiChoice("(",
+                            new AsciiChoice("'",
+                                new AsciiChoice("&",
+                                    null,
+                                    null),
+                                null),
+                            new AsciiChoice("*",
+                                new AsciiChoice(")",
+                                    null,
+                                    null),
+                                null))),
+                    new AsciiChoice("1",
+                        new AsciiChoice(".",
+                            new AsciiChoice("-",
+                                new AsciiChoice(",",
+                                    null,
+                                    null),
+                                null),
+                            new AsciiChoice("0",
+                                new AsciiChoice("/",
+                                    null,
+                                    null),
+                                null)),
+                        new AsciiChoice("4",
+                            new AsciiChoice("3",
+                                new AsciiChoice("2",
+                                    null,
+                                    null),
+                                null),
+                            new AsciiChoice("6",
+                                new AsciiChoice("5",
+                                    null,
+                                    null),
+                                null)))),
+                new AsciiChoice("C",
+                    new AsciiChoice("=",
+                        new AsciiChoice(":",
+                            new AsciiChoice("9",
+                                new AsciiChoice("8",
+                                    null,
+                                    null),
+                                null),
+                            new AsciiChoice("<",
+                                new AsciiChoice(";",
+                                    null,
+                                    null),
+                                null)),
+                        new AsciiChoice("@",
+                            new AsciiChoice("?",
+                                new AsciiChoice(">",
+                                    null,
+                                    null),
+                                null),
+                            new AsciiChoice("B",
+                                new AsciiChoice("A",
+                                    null,
+                                    null),
+                                null))),
+                    new AsciiChoice("I",
+                        new AsciiChoice("F",
+                            new AsciiChoice("E",
+                                new AsciiChoice("D",
+                                    null,
+                                    null),
+                                null),
+                            new AsciiChoice("H",
+                                new AsciiChoice("G",
+                                    null,
+                                    null),
+                                null)),
+                        new AsciiChoice("L",
+                            new AsciiChoice("K",
+                                new AsciiChoice("J",
+                                    null,
+                                    null),
+                                null),
+                            new AsciiChoice("N",
+                                new AsciiChoice("M",
+                                    null,
+                                    null),
+                                null))))),
+            new AsciiChoice("g",
+                new AsciiChoice("[",
+                    new AsciiChoice("U",
+                        new AsciiChoice("R",
+                            new AsciiChoice("Q",
+                                new AsciiChoice("P",
+                                    null,
+                                    null),
+                                null),
+                            new AsciiChoice("T",
+                                new AsciiChoice("S",
+                                    null,
+                                    null),
+                                null)),
+                        new AsciiChoice("X",
+                            new AsciiChoice("W",
+                                new AsciiChoice("V",
+                                    null,
+                                    null),
+                                null),
+                            new AsciiChoice("Z",
+                                new AsciiChoice("Y",
+                                    null,
+                                    null),
+                                null))),
+                    new AsciiChoice("a",
+                        new AsciiChoice("^",
+                            new AsciiChoice("]",
+                                new AsciiChoice("\\",
+                                    null,
+                                    null),
+                                null),
+                            new AsciiChoice("`",
+                                new AsciiChoice("_",
+                                    null,
+                                    null),
+                                null)),
+                        new AsciiChoice("d",
+                            new AsciiChoice("c",
+                                new AsciiChoice("b",
+                                    null,
+                                    null),
+                                null),
+                            new AsciiChoice("f",
+                                new AsciiChoice("e",
+                                    null,
+                                    null),
+                                null)))),
+                new AsciiChoice("s",
+                    new AsciiChoice("m",
+                        new AsciiChoice("j",
+                            new AsciiChoice("i",
+                                new AsciiChoice("h",
+                                    null,
+                                    null),
+                                null),
+                            new AsciiChoice("l",
+                                new AsciiChoice("k",
+                                    null,
+                                    null),
+                                null)),
+                        new AsciiChoice("p",
+                            new AsciiChoice("o",
+                                new AsciiChoice("n",
+                                    null,
+                                    null),
+                                null),
+                            new AsciiChoice("r",
+                                new AsciiChoice("q",
+                                    null,
+                                    null),
+                                null))),
+                    new AsciiChoice("y",
+                        new AsciiChoice("v",
+                            new AsciiChoice("u",
+                                new AsciiChoice("t",
+                                    null,
+                                    null),
+                                null),
+                            new AsciiChoice("x",
+                                new AsciiChoice("w",
+                                    null,
+                                    null),
+                                null)),
+                        new AsciiChoice("|",
+                            new AsciiChoice("{",
+                                new AsciiChoice("z",
+                                    null,
+                                    null),
+                                null),
+                            new AsciiChoice("~",
+                                new AsciiChoice("}",
+                                    null,
+                                    null),
+                                null))))));
+    }
+] {
+    // Return the next printable ASCII character, a tab, or an empty marker
+    // for an unsupported character. The caller has already checked for EOF.
+    String nextCharacter(String line, String prefix) {
+        AsciiChoice choice;
+        String character, best;
+        if ((!(line < (prefix + "\u{7f}")))) { return ""; } else { ; }
+        if ((line < (prefix + " "))) {
+            if (((!(line < (prefix + "\t"))) & (line < (prefix + "\n")))) {
+                return "\t";
+            } else { ; }
+            return "";
+        } else { ; }
+        choice = alphabet;
+        best = "";
+        while ((!(choice = null))) {
+            character = choice.text();
+            if ((line < (prefix + character))) {
+                choice = choice.below();
+            } else {
+                best = character;
+                choice = choice.above();
+            }
+        }
+        return best;
+    }
+
+    CommandToken inOrder(CommandToken reversed) {
+        CommandToken ordered;
+        ordered = null;
+        while ((!(reversed = null))) {
+            ordered = new CommandToken(reversed.text(), ordered);
+            reversed = reversed.next();
+        }
+        return ordered;
+    }
+
+    CommandTokens parse(String line) {
+        CommandToken tokens;
+        String prefix, word, character;
+        int length;
+        tokens = null;
+        prefix = "";
+        word = "";
+        length = 0;
+        while ((!(prefix = line))) {
+            if (((prefix + "\r") = line)) {
+                break;
+            } else { ; }
+            if ((length = 256)) {
+                return new CommandTokens(null, "Command exceeds 256 characters.");
+            } else { ; }
+            character = this.nextCharacter(line, prefix);
+            if ((character = "")) {
+                return new CommandTokens(null, "Use printable ASCII or tabs.");
+            } else { ; }
+            prefix = (prefix + character);
+            length = (length + 1);
+            if (((character = " ") | (character = "\t"))) {
+                if ((!(word = ""))) {
+                    tokens = new CommandToken(word, tokens);
+                    word = "";
+                } else { ; }
+            } else {
+                word = (word + character);
+            }
+        }
+        if ((!(word = ""))) { tokens = new CommandToken(word, tokens); } else { ; }
+        return new CommandTokens(this.inOrder(tokens), "");
+    }
+}

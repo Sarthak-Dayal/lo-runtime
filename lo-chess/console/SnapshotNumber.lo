@@ -1,0 +1,59 @@
+class SnapshotNumber ( int number; ) [
+    SnapshotNumber() { number = 0; }
+] {
+    String digit(int n) {
+        if ((n = 0)) { return "0"; } else { ; }
+        if ((n = 1)) { return "1"; } else { ; }
+        if ((n = 2)) { return "2"; } else { ; }
+        if ((n = 3)) { return "3"; } else { ; }
+        if ((n = 4)) { return "4"; } else { ; }
+        if ((n = 5)) { return "5"; } else { ; }
+        if ((n = 6)) { return "6"; } else { ; }
+        if ((n = 7)) { return "7"; } else { ; }
+        if ((n = 8)) { return "8"; } else { ; }
+        return "9";
+    }
+
+    String digits(int negative) {
+        String last;
+        last = this.digit((~(negative % 10)));
+        return ((negative > (~10)) ? last : (this.digits((negative / 10)) + last));
+    }
+
+    String format(int value) {
+        return ((value < 0) ? ("-" + this.digits(value)) : this.digits((~value)));
+    }
+
+    bool parse(String text) {
+        String prefix, next;
+        int digit, limit, count;
+        bool negative;
+        negative = ((!(text < "-")) & (text < "."));
+        prefix = (negative ? "-" : "");
+        limit = (negative ? 8 : 7);
+        number = 0;
+        count = 0;
+        while ((!(prefix = text))) {
+            if (((count = 10) | ((text < (prefix + "0")) | (!(text < (prefix + ":")))))) {
+                return false;
+            } else { ; }
+            digit = 9;
+            next = (prefix + this.digit(digit));
+            while ((text < next)) {
+                digit = (digit - 1);
+                next = (prefix + this.digit(digit));
+            }
+            if (((number < (~214748364)) | ((number = (~214748364)) & (digit > limit)))) {
+                return false;
+            } else { ; }
+            number = ((number * 10) - digit);
+            prefix = next;
+            count = (count + 1);
+        }
+        if ((count = 0)) { return false; } else { ; }
+        if ((!negative)) { number = (~number); } else { ; }
+        return true;
+    }
+
+    int value() { return number; }
+}

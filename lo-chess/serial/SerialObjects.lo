@@ -1,0 +1,39 @@
+// Transient identity table. Keep managed references so moving GC can update them.
+class SerialObjectEntry ( int objectId; Serial value; SerialObjectEntry next; ) {
+    int id() { return objectId; }
+    Serial object() { return value; }
+    SerialObjectEntry following() { return next; }
+}
+
+class SerialObjects ( SerialObjectEntry head; int count; ) [
+    SerialObjects() { head = null; count = 0; }
+] {
+    int size() { return count; }
+
+    Serial find(int id) {
+        SerialObjectEntry entry;
+        entry = head;
+        while ((!(entry = null))) {
+            if ((entry.id() = id)) { return entry.object(); } else { ; }
+            entry = entry.following();
+        }
+        return null;
+    }
+
+    void add(int id, Serial object) {
+        head = new SerialObjectEntry(id, object, head);
+        count = (count + 1);
+    }
+
+    int identify(Serial object) {
+        SerialObjectEntry entry;
+        if ((object = null)) { return 0; } else { ; }
+        entry = head;
+        while ((!(entry = null))) {
+            if ((entry.object() = object)) { return entry.id(); } else { ; }
+            entry = entry.following();
+        }
+        this.add((count + 1), object);
+        return count;
+    }
+}
