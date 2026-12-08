@@ -19,9 +19,11 @@
 \setlength{\parskip}{0.3em}
 \setlength{\parindent}{0pt}
 \setlength{\emergencystretch}{1.5em}
+\widowpenalty=10000 \clubpenalty=10000
 
 \newcommand{\code}[1]{\texttt{\small #1}}
 \newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newlength{\testcol}
 
 % Owner colours, shared by the diagram and the ownership table.
 \definecolor{rahik}{HTML}{2F6FD0}
@@ -50,10 +52,10 @@ The motivating case is a generic serializer. In LO-4, a serializer needs one bra
 \end{center}
 LO-5 stops at introspection. Programs cannot add classes, fields, or methods at runtime (structural reflection, as in Ruby's \code{define\_method}), or intercept dispatch (behavioral reflection, as in JavaScript's \code{Proxy}). Object layout is still fixed at compile time, no hook runs on every call, and types stay checked.
 
-\section{Language: Six Keyword-Led Forms}
+\section{Language}
 LO-5 adds seven productions (P54--P60) and modifies none. Each begins with a new reserved keyword, so the parser picks it with one token of lookahead and the grammar stays LL(2).
 \begin{center}\footnotesize
-\begin{tabularx}{\linewidth}{@{}l l L L@{}}
+\begin{tabularx}{\linewidth}{@{}l l >{\raggedright\arraybackslash\hsize=0.9\hsize}X >{\raggedright\arraybackslash\hsize=1.1\hsize}X@{}}
 \toprule
 \textbf{Form} & \textbf{Static result} & \textbf{Checked statically} & \textbf{Checked at runtime} \\
 \midrule
@@ -66,13 +68,13 @@ LO-5 adds seven productions (P54--P60) and modifies none. Each begins with a new
 \bottomrule
 \end{tabularx}
 \end{center}
-{\sloppy \code{ReflectInfo} is a synthetic class, injected like \code{Input} and \code{Output}. It answers ten ordinary method calls: \code{class\_name}, \code{parent\_name}, \code{field\_count}, \code{field\_name(i)}, \code{field\_type(i)}, \code{method\_count}, \code{method\_name(i)}, \code{method\_return(i)}, \code{method\_arity(i)}, and \code{method\_param\_type(i, j)}. Fields are listed inherited-first in declaration order and methods in vtable order. A program cannot declare, extend, or \code{new} a \code{ReflectInfo}.\par}
+{\raggedright \code{ReflectInfo} is a synthetic class, injected like \code{Input} and \code{Output}. It answers ten ordinary method calls: \code{class\_name}, \code{parent\_name}, \code{field\_count}, \code{field\_name(i)}, \code{field\_type(i)}, \code{method\_count}, \code{method\_name(i)}, \code{method\_return(i)}, \code{method\_arity(i)}, and \code{method\_param\_type(i, j)}. Fields are listed inherited-first in declaration order and methods in vtable order. A program cannot declare, extend, or \code{new} a \code{ReflectInfo}.\par}
 
 We follow Java's \code{java.lang.reflect} most closely, since LO's object model is Java's. We differ in three main ways. The caller names $T$ instead of casting a boxed \code{Object}. Primitive fields must match exactly, with no widening. Metadata queries are indexed and return ints or Strings, not heap arrays. A class-typed field may be read or written as its declared class or any superclass, and the write checks the value's runtime class, like Java's array-store check.
 
-\textbf{Checks and aborts.} All operands evaluate left to right before any check runs. The runtime then validates in a fixed order: null receiver, member or class lookup, requested type, arity, argument types, stored value. Every failure prints \code{lo\_reflect: <reason>} to stderr. A null receiver for \code{invoke}, \code{getfield}, or \code{setfield} prints \code{lo\_reflect: null receiver} and exits 102, the same code as an ordinary null call; since operands are evaluated first, their side effects appear before the abort. A query on a null \code{ReflectInfo} is an ordinary method call, so it also exits 102. \code{reflect(null)} instead exits 140, like every other reflection failure. Nothing is written, run, or allocated before validation passes. The new compile-time diagnostics are \code{E\_REFLECT\_RECEIVER\_TYPE}, \code{E\_REFLECT\_TARGET\_TYPE}, \code{E\_REFLECT\_VALUE\_TYPE}, \code{E\_REFLECT\_RESERVED\_CLASS}, and \code{E\_REFLECT\_UNSUPPORTED\_TARGET} (reflection under the interpreter or WASM). The member name is an ordinary String expression, so the checker never resolves it and never reports \code{E\_UNKNOWN\_METHOD} for it.
+\textbf{Checks and aborts.} All operands evaluate left to right before any check runs. The runtime then validates in a fixed order: null receiver, member or class lookup, requested type, arity, argument types, stored value. Every failure prints \code{lo\_reflect:\ <reason>} to stderr. A null receiver for \code{invoke}, \code{getfield}, or \code{setfield} prints \code{lo\_reflect:\ null receiver} and exits 102, the same code as an ordinary null call; since operands are evaluated first, their side effects appear before the abort. A query on a null \code{ReflectInfo} is an ordinary method call, so it also exits 102. \code{reflect(null)} instead exits 140, like every other reflection failure. Nothing is written, run, or allocated before validation passes. The new compile-time diagnostics are \code{E\_REFLECT\_RECEIVER\_TYPE}, \code{E\_REFLECT\_TARGET\_TYPE}, \code{E\_REFLECT\_VALUE\_TYPE}, \code{E\_REFLECT\_RESERVED\_CLASS}, and \code{E\_REFLECT\_UNSUPPORTED\_TARGET} (reflection under the interpreter or WASM). The member name is an ordinary String expression, so the checker never resolves it and never reports \code{E\_UNKNOWN\_METHOD} for it.
 
-\section{Runtime: Read-Only Metadata and Checked Helpers}
+\section{Runtime: Metadata and Checked Helpers}
 Reflection metadata lives in read-only side tables in \code{.rodata}, so \code{ClassDescriptor}, the object header, and the collector are unchanged. One table, \code{lo\_reflect\_classes}, holds a 16-byte entry per user class, with a pointer to its existing \code{ClassDescriptor} and a pointer to a 48-byte \code{ClassMeta}. \code{ClassMeta} points to arrays of 24-byte \code{FieldMeta} records (name, length, byte offset, type tag), method records (name, return and parameter tags, and the code pointer this class's vtable holds for that method), and \code{CtorMeta} records (arity, parameter tags, construct wrapper). I/O classes are left out of the table, so \code{allocate(Main, "Output")} aborts with \code{unknown class}.
 
 \begin{center}
@@ -108,7 +110,7 @@ The Rust runtime (\code{rust/src/reflect.rs}) adds these \code{lo\_reflect\_*} e
 \textbf{Helper} & \textbf{Used by} & \textbf{Returns} \\
 \midrule
 \code{lo\_reflect\_class} & \code{reflect} & the receiver's \code{ClassMeta} pointer \\
-\code{lo\_reflect\_class\_name} \dots\ \code{lo\_reflect\_method\_param\_type} (10) & \code{ReflectInfo} queries & an int or a fresh String \\
+\code{lo\_reflect\_<query>} (10) & \code{ReflectInfo} queries & an int or a fresh String \\
 \code{lo\_reflect\_getfield\_\{int,bool,ref\}} & \code{getfield} & the field value \\
 \code{lo\_reflect\_setfield\_\{int,bool,ref\}} & \code{setfield} & nothing; \code{ref} writes go through \code{lo\_gc\_write\_barrier} \\
 \code{lo\_reflect\_method} & \code{invoke} & a validated code slot for an indirect call \\
@@ -153,7 +155,27 @@ Reflection adds no collector changes. Four rules keep it safe under both of our 
   \item \textbf{Validate before acting.} No field is written, no body runs, and no object is allocated until every check passes. A wrong offset or a wrong-class value in a typed field would corrupt memory or later dispatch through the wrong vtable; the value check on \code{setfield} closes that hole, like Java's array-store check.
 \end{itemize}
 
-\section{Demo: LO Chess and a Reusable Serializer}
+\needspace{8\baselineskip}
+\section{Testing}
+\code{tests/lo5-reflection/run.sh} runs 51 LO programs (15 valid, 29 runtime aborts, and 7 compile-time rejections). Each checks exact stdout, stderr, and exit status. Every runtime case is compiled twice, with linear-scan allocation and spill-all, and the GC cases also run with a 2\,KiB heap to force collections mid-operation. The table below lists representative cases. We run the suite on x86-64 Linux in the \code{cs378h-native} Docker image, with our LISP2 mark-compact collector.
+\begin{center}\footnotesize
+\settowidth{\testcol}{\code{field\_gc}, \code{allocate\_gc}}%
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{\testcol} >{\raggedright\arraybackslash\hsize=0.8\hsize}X >{\raggedright\arraybackslash\hsize=1.2\hsize}X@{}}
+\toprule
+\textbf{Test} & \textbf{The bug it would catch} & \textbf{How it exposes it} \\
+\midrule
+\code{reflect\_gc} & \code{ReflectInfo} keeps its receiver alive & Keeps a dropped chain's \code{ReflectInfo}; 2\,KiB fits one chain \\
+\code{field\_gc}, \code{allocate\_gc} & Unrooted pointer goes stale after a move & Collects inside the helper, then reads the object back \\
+\code{invoke\_dispatch} & Code slot from the static class's vtable & Invokes an override through a parent-typed variable \\
+\code{field\_value\_mismatch} & No value check on \code{setfield} & Stores a \code{Serial} in a \code{Node} field; must exit 140 unwritten \\
+\code{invoke\_null\_receiver} & Null check before operands are evaluated & All argument side effects print, then exit 102 \\
+\code{type\_before\_arity}, \code{field\_order\_*} & Checks run in the wrong order & Two faults; only the earlier check's message may appear \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+
+\section{Demo: LO Chess and Reusable Serializer}
 The demo is a two-player chess game written in LO-5 (\code{lo-chess}, about 2,400 lines of LO) that uses five of the six forms in the game itself, not in toy fixtures; \code{invoke} appears only in the serializer demo below. It implements check, checkmate, stalemate, castling, en passant, and promotion, and runs as a native console with an optional Tk GUI over a socket.
 \begin{center}\footnotesize
 \begin{tabularx}{\linewidth}{@{}l L l@{}}
@@ -172,23 +194,6 @@ The serializer is a library, not chess code. \code{Game}, \code{Board}, \code{Sq
 
 Four short programs in \code{lo-chess/demos/} support the talk. They show a serializer written with and without reflection, whose reflective version also calls a method named in its input with \code{invoke}; deep \code{equals} and \code{clone} written once for any \code{Serial}; an inspector that walks a class hierarchy; and four programs that each fail one check.
 
-\needspace{8\baselineskip}
-\section{Testing: Each Test Names the Bug It Catches}
-\code{tests/lo5-reflection/run.sh} runs 51 LO programs (15 valid, 29 runtime aborts, and 7 compile-time rejections). Each checks exact stdout, stderr, and exit status. Every runtime case is compiled twice, once with linear-scan allocation and once with spill-all, and the GC cases also run with a 2\,KiB heap to force collections mid-operation. The table below lists representative cases. We run the suite on x86-64 Linux in the \code{cs378h-native} Docker image, with our LISP2 mark-compact collector.
-\begin{center}\footnotesize
-\begin{tabularx}{\linewidth}{@{}l L L@{}}
-\toprule
-\textbf{Test} & \textbf{The bug it would catch} & \textbf{How it exposes it} \\
-\midrule
-\code{reflect\_gc} & \code{ReflectInfo} keeps its receiver alive & Reflects one 40-node chain, keeps only its \code{ReflectInfo}, then builds a second chain in a 2\,KiB heap that cannot hold both \\
-\code{field\_gc}, \code{allocate\_gc} & A pointer held across a helper call is not rooted, so it goes stale after a move & Forces collection inside the helper, then reads the object back \\
-\code{invoke\_dispatch} & Code slot taken from the static class instead of the receiver's vtable & Invokes an overridden method through a parent-typed variable \\
-\code{field\_value\_mismatch} & Missing value check lets a wrong-class object into a typed field & Stores a plain \code{Serial} into a \code{Node} field; must exit 140 before writing \\
-\code{invoke\_null\_receiver} & Null check runs before operands are evaluated & Arguments print as side effects; all must appear, then exit 102 \\
-\code{type\_before\_arity}, \code{field\_order\_*} & Checks run in the wrong order and report the wrong reason & One program with two faults; only the earlier check's message may appear \\
-\bottomrule
-\end{tabularx}
-\end{center}
 
 \needspace{8\baselineskip}
 \section{Limitations and Ownership}
