@@ -197,12 +197,11 @@ Four short programs in \code{lo-chess/demos/} support the talk. They show a seri
 
 \needspace{8\baselineskip}
 \section{Limitations and Ownership}
-We shipped the full design, and none of the four planned scope cuts was needed.
+We shipped the full design and none of the four planned scope cuts was needed.
 \begin{itemize}
   \item \textbf{Native x86-64 only.} The interpreter and the WASM back end reject reflection. Supporting WASM would duplicate the tables for a different object layout (12-byte header, 32-bit pointers) without new design content.
   \item \textbf{Weaker encapsulation.} \code{getfield} and \code{setfield} reach any field of any object the caller holds, where LO-4 allows bare field names only on \code{this}. Every such access is still visible by keyword and type-checked.
   \item \textbf{Fixed classes.} Programs cannot add classes, fields, or methods at runtime, or intercept dispatch.
-  \item \textbf{No overloading.} Methods are found by unique name; constructors by arity alone.
 \end{itemize}
 \begin{center}\footnotesize
 \begin{tabularx}{\linewidth}{@{}l L@{}}
