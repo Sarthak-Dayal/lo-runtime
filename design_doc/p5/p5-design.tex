@@ -155,6 +155,7 @@ Reflection adds no collector changes. Four rules keep it safe under both of our 
 \end{itemize}
 
 \section{Demo: LO Chess and a Reusable Serializer}
+\textcolor{red}{\textbf{TODO (Rahik):} \code{lo-chess} is not in this repository, and only the Gradescope submission is graded. Bundle it, or say it is separate from the submission. The short demos below are in \code{demos/} here, not \code{lo-chess/demos/}.}
 The demo is a two-player chess game written in LO-5 (\code{lo-chess}, about 2,400 lines of LO) that uses all six forms in real code, not in toy fixtures. It implements check, checkmate, stalemate, castling, en passant and promotion, and runs as a native console with an optional Tk GUI over a socket.
 \begin{center}\footnotesize
 \begin{tabularx}{\linewidth}{@{}l L l@{}}
@@ -181,13 +182,13 @@ Four short programs in \code{lo-chess/demos/} support the talk:
 
 \needspace{8\baselineskip}
 \section{Testing: Each Test Names the Bug It Catches}
-\code{tests/lo5-reflection/run.sh} runs 51 LO programs: 15 valid, 29 runtime aborts and 7 compile-time rejections. Each checks exact stdout, stderr and exit status. Every runtime case is compiled twice, once with linear-scan allocation and once with spill-all, and the GC cases also run with a 2--5\,KiB heap to force collections mid-operation. We run the suite on x86-64 Linux in the \code{cs378h-native} Docker image under both collectors.
+\code{tests/lo5-reflection/run.sh} runs 51 LO programs: 15 valid, 29 runtime aborts and 7 compile-time rejections. Each checks exact stdout, stderr and exit status. Every runtime case is compiled twice, once with linear-scan allocation and once with spill-all, and the GC cases also run with a 2\,KiB heap to force collections mid-operation. We run the suite on x86-64 Linux in the \code{cs378h-native} Docker image, with our LISP2 mark-compact collector.
 \begin{center}\footnotesize
 \begin{tabularx}{\linewidth}{@{}l L L@{}}
 \toprule
 \textbf{Test} & \textbf{The bug it would catch} & \textbf{How it exposes it} \\
 \midrule
-\code{reflect\_gc} & \code{ReflectInfo} keeps its receiver alive & Reflects six 40-node chains and keeps only their \code{ReflectInfo}s in a 5\,KiB heap; retained chains would overflow it \\
+\code{reflect\_gc} & \code{ReflectInfo} keeps its receiver alive & Reflects one 40-node chain, keeps only its \code{ReflectInfo}, then builds a second chain in a 2\,KiB heap that cannot hold both \\
 \code{field\_gc}, \code{allocate\_gc} & A pointer held across a helper call is not rooted, so it goes stale after a move & Forces collection inside the helper, then reads the object back \\
 \code{field\_scalar\_roundtrip} & Wrong field offset in \code{FieldMeta} & Writes one field by name and checks that neighbouring slots are unchanged \\
 \code{field\_inherited} & Fields listed or offset child-first & Reads inherited fields through a parent-typed receiver \\
