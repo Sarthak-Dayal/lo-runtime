@@ -11,6 +11,8 @@ use crate::type_checker::{ClassInfo, ClassKind, ClassTable, ReflectionUses};
 use super::statics::read_only;
 use super::{declare, DataItem, IrType, ProgramIr, SymbolId};
 
+type MetadataArrays = HashMap<Vec<DataItem>, SymbolId>;
+
 // Class-table header flag shared with rust/src/reflect.rs.
 const CLASS_NAMES_SORTED: u32 = 1;
 
@@ -31,7 +33,9 @@ pub(super) fn define(
     let mut class_names = classes.class_names().iter().collect::<Vec<_>>();
     class_names.sort_unstable();
     let mut count = 0usize;
+    let mut arrays = MetadataArrays::new();
     let mut field_arrays = HashMap::new();
+    let needs_fields = uses.allocate || uses.getfield || uses.setfield || uses.reflect_info;
     for class in class_names {
         let info = classes.get(class).expect("class from class_names");
         if info.kind != ClassKind::User {
@@ -40,11 +44,18 @@ pub(super) fn define(
         let descriptor = DataItem::Addr(class_descriptor(program, class)?);
         let prefix = format!("lo_reflect_class_{}_{class}", class.len());
         let layout = &layouts[class];
-        let fields = field_records(program, &prefix, layout, &mut field_arrays)?;
+        let (field_count, fields) = if needs_fields {
+            (
+                count_items(layout.fields.len())?,
+                field_records(program, &prefix, layout, &mut field_arrays)?,
+            )
+        } else {
+            (0, DataItem::Zero(NATIVE.ptr))
+        };
         let (method_count, methods) = if uses.invoke || uses.reflect_info {
             (
                 count_items(info.vtable.len())?,
-                method_records(program, &prefix, info)?,
+                method_records(program, &mut arrays, &prefix, info)?,
             )
         } else {
             (0, DataItem::Zero(NATIVE.ptr))
@@ -52,7 +63,7 @@ pub(super) fn define(
         let (ctor_count, ctors) = if uses.new_instance {
             (
                 count_items(info.constructors().len())?,
-                ctor_records(program, &prefix, class, info)?,
+                ctor_records(program, &mut arrays, &prefix, class, info)?,
             )
         } else {
             (0, DataItem::Zero(NATIVE.ptr))
@@ -63,7 +74,7 @@ pub(super) fn define(
             NATIVE.ptr,
             vec![
                 descriptor.clone(),
-                DataItem::U32(count_items(layout.fields.len())?),
+                DataItem::U32(field_count),
                 DataItem::U32(method_count),
                 fields,
                 methods,
@@ -140,6 +151,7 @@ fn field_records<'a>(
 /// vtable holds, so the runtime never reads the vtable itself.
 fn method_records(
     program: &mut ProgramIr,
+    arrays: &mut MetadataArrays,
     prefix: &str,
     info: &ClassInfo,
 ) -> Result<DataItem, String> {
@@ -164,6 +176,7 @@ fn method_records(
             .collect::<Result<Vec<_>, _>>()?;
         let tags = array_pointer(
             program,
+            arrays,
             &format!("{prefix}_method_{}_{method}_tags", method.len()),
             params,
         )?;
@@ -177,11 +190,12 @@ fn method_records(
             DataItem::Addr(code),
         ]);
     }
-    array_pointer(program, &format!("{prefix}_methods"), methods)
+    array_pointer(program, arrays, &format!("{prefix}_methods"), methods)
 }
 
 fn ctor_records(
     program: &mut ProgramIr,
+    arrays: &mut MetadataArrays,
     prefix: &str,
     class: &str,
     info: &ClassInfo,
@@ -195,6 +209,7 @@ fn ctor_records(
             .collect::<Result<Vec<_>, _>>()?;
         let tags = array_pointer(
             program,
+            arrays,
             &format!("{prefix}_ctor_{}_tags", ctor.arity),
             params,
         )?;
@@ -215,18 +230,25 @@ fn ctor_records(
             DataItem::Addr(construct),
         ]);
     }
-    array_pointer(program, &format!("{prefix}_ctors"), ctors)
+    array_pointer(program, arrays, &format!("{prefix}_ctors"), ctors)
 }
 
+// A subclass may have the same fields and method implementations as its parent.
+// Compare relocations as well as literals so overridden methods keep their code.
 fn array_pointer(
     program: &mut ProgramIr,
+    arrays: &mut MetadataArrays,
     name: &str,
     items: Vec<DataItem>,
 ) -> Result<DataItem, String> {
     if items.is_empty() {
         Ok(DataItem::Zero(NATIVE.ptr))
+    } else if let Some(&symbol) = arrays.get(&items) {
+        Ok(DataItem::Addr(symbol))
     } else {
-        Ok(DataItem::Addr(read_only(program, name, NATIVE.ptr, items)?))
+        let symbol = read_only(program, name, NATIVE.ptr, items.clone())?;
+        arrays.insert(items, symbol);
+        Ok(DataItem::Addr(symbol))
     }
 }
 

@@ -1817,6 +1817,50 @@ fn reflect_info_helpers_do_not_leak_into_nonreflection_programs() {
     assert!(typed_only.find_symbol("lo_reflect_class").is_none());
 }
 
+#[test]
+fn shared_reflection_arrays_preserve_overridden_method_targets() {
+    let program = lowered(
+        "class Base (int value;) { int f(int n) { return n; } }
+        class Child extends Base () [ Child() { super(1); } ] { }
+        class Edited extends Base () [ Edited() { super(1); } ] {
+            int f(int n) { return (n + 1); }
+        }
+        class Main () { int main() {
+            ReflectInfo info;
+            info = reflect(new Base(1));
+            return info.field_count();
+        } }",
+        DebugMode::Off,
+    );
+    let record = |name| {
+        let symbol = program.find_symbol(name).unwrap();
+        &program.data.iter().find(|data| data.symbol == symbol).unwrap().items
+    };
+    let base = record("lo_reflect_class_4_Base");
+    let child = record("lo_reflect_class_5_Child");
+    let edited = record("lo_reflect_class_6_Edited");
+    assert!(matches!(base[3], DataItem::Addr(_)));
+    assert_eq!(base[3], child[3]); // Fields.
+    assert_eq!(base[3], edited[3]);
+    assert!(matches!(base[4], DataItem::Addr(_)));
+    assert_eq!(base[4], child[4]); // Methods.
+    assert_ne!(base[4], edited[4]);
+}
+
+#[test]
+fn invoke_only_omits_field_records() {
+    let program = lowered(
+        r#"class Box (String label;) { int f(int n) { return n; } }
+        class Main () { int main() { return invoke(int, new Box("x"), "f", 1); } }"#,
+        DebugMode::Off,
+    );
+    let symbol = program.find_symbol("lo_reflect_class_3_Box").unwrap();
+    let metadata = program.data.iter().find(|data| data.symbol == symbol).unwrap();
+    assert_eq!(metadata.items[1], DataItem::U32(0));
+    assert_eq!(metadata.items[3], DataItem::Zero(crate::layout::NATIVE.ptr));
+    assert!(matches!(metadata.items[4], DataItem::Addr(_)));
+}
+
 fn direct_calls(program: &ProgramIr, symbol: &str) -> Vec<String> {
     function(program, symbol)
         .blocks
