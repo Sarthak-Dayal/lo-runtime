@@ -1,0 +1,10 @@
+// A class name expression must have type String.
+// expected compile error: E_TYPE_MISMATCH
+
+class Main () {
+    int main() {
+        Main value;
+        value = new_instance(Main, 5);
+        return 0;
+    }
+}

@@ -1,0 +1,119 @@
+// Serializer WITHOUT reflection.
+//
+// LO fields are private, so the Serializer must go through each class's
+// getters, and it must know every class by name: test the runtime type
+// with instanceof, cast, then hand-write that class's fields. Adding a
+// field or a new subclass means editing the Serializer too.
+// main method return value: 0
+
+// ---------------------------------------------------------------- the model
+// (Same classes as the reflection version, minus `extends Serial`.)
+
+class Animal (String name; int age;) [
+    Animal(String n, int a) {
+        name = n;
+        age = a;
+    }
+] {
+    String getName() { return name; }
+    int getAge() { return age; }
+}
+
+class Dog extends Animal (String breed; bool trained;) [
+    Dog(String n, int a, String b, bool t) {
+        super(n, a);
+        breed = b;
+        trained = t;
+    }
+] {
+    String getBreed() { return breed; }
+    bool isTrained() { return trained; }
+    void bark() {
+        out.print_string(this.getName());
+        out.print_string(" says woof!");
+        out.println();
+    }
+}
+
+class Cat extends Animal (int lives; bool indoor;) [
+    Cat(String n, int a, int l, bool i) {
+        super(n, a);
+        lives = l;
+        indoor = i;
+    }
+] {
+    int getLives() { return lives; }
+    bool isIndoor() { return indoor; }
+    void meow() {
+        out.print_string(this.getName());
+        out.print_string(" says meow!");
+        out.println();
+    }
+}
+
+// ----------------------------------------------------------- the serializer
+
+class Serializer () {
+
+    // Prints: ClassName { field: value, field: value, ... }
+    // Subclasses must be tested before Animal, or they print as Animal.
+    void serialize(Animal a) {
+        if ((a instanceof Dog)) {
+            this.serializeDog(((Dog) a));
+        } else { if ((a instanceof Cat)) {
+            this.serializeCat(((Cat) a));
+        } else {
+            this.serializeAnimal(a);
+        } }
+    }
+
+    void serializeAnimal(Animal a) {
+        out.print_string("Animal { ");
+        this.animalFields(a);
+        out.print_string(" }");
+        out.println();
+    }
+
+    void serializeDog(Dog d) {
+        out.print_string("Dog { ");
+        this.animalFields(d);
+        out.print_string(", breed: ");
+        out.print_string(d.getBreed());
+        out.print_string(", trained: ");
+        out.print_bool(d.isTrained());
+        out.print_string(" }");
+        out.println();
+    }
+
+    void serializeCat(Cat c) {
+        out.print_string("Cat { ");
+        this.animalFields(c);
+        out.print_string(", lives: ");
+        out.print_int(c.getLives());
+        out.print_string(", indoor: ");
+        out.print_bool(c.isIndoor());
+        out.print_string(" }");
+        out.println();
+    }
+
+    // The fields every Animal shares.
+    void animalFields(Animal a) {
+        out.print_string("name: ");
+        out.print_string(a.getName());
+        out.print_string(", age: ");
+        out.print_int(a.getAge());
+    }
+}
+
+// ------------------------------------------------------------------ the demo
+
+class Main () {
+    int main() {
+        Serializer s;
+        s = new Serializer();
+        s.serialize(new Animal("Generic", 1));
+        s.serialize(new Dog("Rex", 3, "Corgi", true));
+        s.serialize(new Cat("Tom", 5, 9, false));
+        return 0;
+    }
+}

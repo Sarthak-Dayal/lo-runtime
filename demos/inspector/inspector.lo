@@ -1,0 +1,116 @@
+// Class inspector: climbs from an object's class up to the root.
+//
+// reflect() needs an object, but parent_name() only gives a name. So at
+// each step the inspector builds a throwaway instance of the parent with
+// allocate(Serial, parentName) and reflects that. It stops at the root,
+// whose parent_name() is "".
+//
+// Fields and methods are listed in table order, where inherited entries
+// come first. Anything past the parent's count is new at this level.
+// main method return value: 0
+
+// ---------------------------------------------------------------- the model
+
+class Serial () { }
+
+class Animal extends Serial (String name; int age;) [
+    Animal() { super(); }
+] {
+    String getName() { return name; }
+    String speak() { return "..."; }
+}
+
+class Mammal extends Animal (bool furry;) [
+    Mammal() { super(); }
+] {
+    bool isFurry() { return furry; }
+}
+
+class Dog extends Mammal (String breed;) [
+    Dog() { super(); }
+] {
+    String speak() { return "woof"; }
+    void fetch(String toy, int times) { ; }
+}
+
+class Corgi extends Dog (int stubbiness;) [
+    Corgi() { super(); }
+] {
+    void sploot() { ; }
+    bool herd(Animal target) { return true; }
+}
+
+// ------------------------------------------------------------ the inspector
+
+class Inspector () {
+
+    void inspect(Serial obj) {
+        ReflectInfo info, parent;
+        info = reflect(obj);
+        while ((!(info.parent_name() = ""))) {
+            parent = reflect(allocate(Serial, info.parent_name()));   // step up
+            this.printLevel(info, parent.field_count(), parent.method_count());
+            info = parent;
+        }
+        this.printLevel(info, 0, 0);   // the root
+    }
+
+    // Prints one class: its parent, then the fields and methods it adds.
+    // `inherited` fields and methods come from the parent, so skip them.
+    void printLevel(ReflectInfo info, int inheritedFields, int inheritedMethods) {
+        int i;
+        out.print_string(info.class_name());
+        if ((info.parent_name() = "")) {
+            out.print_string("  (root)");
+        } else {
+            out.print_string("  extends ");
+            out.print_string(info.parent_name());
+        }
+        out.println();
+
+        i = inheritedFields;
+        while ((i < info.field_count())) {
+            out.print_string("    field   ");
+            out.print_string(info.field_type(i));
+            out.print_string(" ");
+            out.print_string(info.field_name(i));
+            out.println();
+            i = (i + 1);
+        }
+        i = inheritedMethods;
+        while ((i < info.method_count())) {
+            out.print_string("    method  ");
+            this.printSignature(info, i);
+            out.println();
+            i = (i + 1);
+        }
+        out.println();
+    }
+
+    // Prints: returnType name(paramType, paramType)
+    void printSignature(ReflectInfo info, int m) {
+        int p;
+        out.print_string(info.method_return(m));
+        out.print_string(" ");
+        out.print_string(info.method_name(m));
+        out.print_string("(");
+        p = 0;
+        while ((p < info.method_arity(m))) {
+            if ((p > 0)) { out.print_string(", "); } else { ; }
+            out.print_string(info.method_param_type(m, p));
+            p = (p + 1);
+        }
+        out.print_string(")");
+    }
+}
+
+// ------------------------------------------------------------------ the demo
+
+class Main () {
+    int main() {
+        Animal pet;
+        pet = new Corgi();   // the static type says Animal; reflect sees Corgi
+        (new Inspector()).inspect(pet);
+        return 0;
+    }
+}

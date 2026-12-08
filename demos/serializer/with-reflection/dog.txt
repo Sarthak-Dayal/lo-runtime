@@ -1,0 +1,6 @@
+Dog
+Rex
+3
+Corgi
+true
+bark
