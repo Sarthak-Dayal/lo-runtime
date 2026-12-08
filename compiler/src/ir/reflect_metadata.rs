@@ -1,7 +1,7 @@
 //! Native reflection records. The layouts match the runtime's repr(C)
 //! structs in rust/src/reflect.rs and use ClassLayout for field offsets.
 
-use std::collections::HashMap;
+use std::collections::{hash_map::Entry, HashMap};
 
 use crate::ast::Type;
 use crate::layout::{ClassLayout, NATIVE};
@@ -13,17 +13,30 @@ use super::{declare, DataItem, IrType, ProgramIr, SymbolId};
 
 type MetadataArrays = HashMap<Vec<DataItem>, SymbolId>;
 
+// Class-table header flag shared with rust/src/reflect.rs.
+const CLASS_NAMES_SORTED: u32 = 1;
+
+#[derive(PartialEq, Eq, Hash)]
+struct FieldKey<'a> {
+    name: &'a str,
+    ty: &'a Type,
+    offset: u32,
+}
+
 pub(super) fn define(
     program: &mut ProgramIr,
     classes: &ClassTable,
     layouts: &HashMap<String, ClassLayout>,
     uses: ReflectionUses,
 ) -> Result<(), String> {
-    let mut table = vec![DataItem::U32(0), DataItem::Zero(4)];
+    let mut table = vec![DataItem::U32(0), DataItem::U32(CLASS_NAMES_SORTED)];
+    let mut class_names = classes.class_names().iter().collect::<Vec<_>>();
+    class_names.sort_unstable();
     let mut count = 0usize;
     let mut arrays = MetadataArrays::new();
+    let mut field_arrays = HashMap::new();
     let needs_fields = uses.allocate || uses.getfield || uses.setfield || uses.reflect_info;
-    for class in classes.class_names() {
+    for class in class_names {
         let info = classes.get(class).expect("class from class_names");
         if info.kind != ClassKind::User {
             continue;
@@ -34,7 +47,7 @@ pub(super) fn define(
         let (field_count, fields) = if needs_fields {
             (
                 count_items(layout.fields.len())?,
-                field_records(program, &mut arrays, &prefix, layout)?,
+                field_records(program, &prefix, layout, &mut field_arrays)?,
             )
         } else {
             (0, DataItem::Zero(NATIVE.ptr))
@@ -78,12 +91,30 @@ pub(super) fn define(
     Ok(())
 }
 
-fn field_records(
+fn field_records<'a>(
     program: &mut ProgramIr,
-    arrays: &mut MetadataArrays,
     prefix: &str,
-    layout: &ClassLayout,
+    layout: &'a ClassLayout,
+    arrays: &mut HashMap<Vec<FieldKey<'a>>, SymbolId>,
 ) -> Result<DataItem, String> {
+    if layout.fields.is_empty() {
+        return Ok(DataItem::Zero(NATIVE.ptr));
+    }
+    // An ordered field layout describes every FieldMeta record, regardless of
+    // whether a field was inherited or declared independently.
+    let key = layout
+        .fields
+        .iter()
+        .map(|field| FieldKey {
+            name: &field.name,
+            ty: &field.ty,
+            offset: field.offset,
+        })
+        .collect();
+    let entry = match arrays.entry(key) {
+        Entry::Occupied(entry) => return Ok(DataItem::Addr(*entry.get())),
+        Entry::Vacant(entry) => entry,
+    };
     let mut fields = Vec::new();
     for field in &layout.fields {
         // Inherited fields reuse the spelling emitted for their declaring class.
@@ -110,7 +141,9 @@ fn field_records(
             type_tag(program, Some(&field.ty))?,
         ]);
     }
-    array_pointer(program, arrays, &format!("{prefix}_fields"), fields)
+    let symbol = read_only(program, &format!("{prefix}_fields"), NATIVE.ptr, fields)?;
+    entry.insert(symbol);
+    Ok(DataItem::Addr(symbol))
 }
 
 /// One record per vtable slot, in slot order, so an inherited or overridden

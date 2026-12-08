@@ -21,10 +21,14 @@ const STRING_TAG: usize = 4;
 const NULL_TAG: usize = 5;
 const FIRST_CLASS_TAG: usize = 8;
 
+// Only the emitter can promise that the table is in bytewise name order.
+const CLASS_NAMES_SORTED: u32 = 1;
+const BINARY_SEARCH_MIN_CLASSES: usize = 32;
+
 #[repr(C)]
 pub(crate) struct ClassTable {
     count: u32,
-    reserved: u32,
+    flags: u32,
     entries: [ClassEntry; 0],
 }
 
@@ -155,18 +159,34 @@ unsafe fn class_entries(table: *const ClassTable) -> &'static [ClassEntry] {
     records(entries, (*table).count)
 }
 
+unsafe fn find_class_by_name<'a>(
+    entries: &'a [ClassEntry],
+    name: &[u8],
+    flags: u32,
+) -> Option<&'a ClassEntry> {
+    let class_name = |entry: &ClassEntry| {
+        let descriptor = &*entry.descriptor;
+        records(descriptor.name, descriptor.name_len)
+    };
+    if flags & CLASS_NAMES_SORTED == 0 || entries.len() < BINARY_SEARCH_MIN_CLASSES {
+        return entries.iter().find(|entry| name == class_name(entry));
+    }
+    let (first, rest) = entries.split_first()?;
+    if name == class_name(first) {
+        return Some(first);
+    }
+    rest.binary_search_by(|entry| class_name(entry).cmp(name))
+        .ok()
+        .map(|index| &rest[index])
+}
+
 unsafe fn resolve_class(
     table: *const ClassTable,
     name: *const Object,
     wanted: *const ClassDescriptor,
 ) -> &'static ClassMeta {
     let name = string_ops::bytes(name);
-    let entry = class_entries(table)
-        .iter()
-        .find(|entry| {
-            let descriptor = &*entry.descriptor;
-            name == records(descriptor.name, descriptor.name_len)
-        })
+    let entry = find_class_by_name(class_entries(table), name, (*table).flags)
         .unwrap_or_else(|| abort(Failure::UnknownClass));
     if !descriptor_is_subtype(entry.descriptor, wanted) {
         abort(Failure::TypeMismatch);
@@ -686,6 +706,38 @@ mod tests {
     }
 
     #[test]
+    fn class_lookup_supports_sorted_and_legacy_tables() {
+        let names = (0..40).map(|i| format!("C{i:02}")).collect::<Vec<_>>();
+        let descriptors = names
+            .iter()
+            .map(|name| ClassDescriptor {
+                name: name.as_ptr(),
+                name_len: name.len() as u32,
+                ..class("", core::ptr::null())
+            })
+            .collect::<Vec<_>>();
+        let mut entries = descriptors
+            .iter()
+            .map(|descriptor| ClassEntry {
+                descriptor,
+                meta: core::ptr::null(),
+            })
+            .collect::<Vec<_>>();
+        let expected = &descriptors[39] as *const ClassDescriptor;
+        unsafe {
+            let first = find_class_by_name(&entries, b"C00", CLASS_NAMES_SORTED).unwrap();
+            assert_eq!(first.descriptor, &descriptors[0] as *const _);
+            let last = find_class_by_name(&entries, b"C39", CLASS_NAMES_SORTED).unwrap();
+            assert_eq!(last.descriptor, expected);
+            assert!(find_class_by_name(&entries, b"missing", CLASS_NAMES_SORTED).is_none());
+
+            entries.reverse();
+            let last = find_class_by_name(&entries, b"C00", 0).unwrap();
+            assert_eq!(last.descriptor, &descriptors[0] as *const _);
+        }
+    }
+
+    #[test]
     fn find_field_matches_by_name_and_exact_primitive_type() {
         let fields = [
             field("count", 16, INT),
@@ -755,7 +807,7 @@ mod tests {
         let c = classes();
         let empty = ClassTable {
             count: 0,
-            reserved: 0,
+            flags: 0,
             entries: [],
         };
         unsafe {
