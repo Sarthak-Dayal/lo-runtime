@@ -9,6 +9,91 @@ string operations, type operations), and builds a working LO runtime on top. The
 parts that don't change between projects are pre-implemented so teams can focus on
 the interesting work.
 
+## LO-5 reflection (P5)
+
+Our LO-5 feature is runtime reflection, on the native x86-64 back end. A program
+can ask an object for its class, list the class's fields and methods, and read
+fields, write fields, call methods and create objects by a name computed while it
+runs. The runtime checks every reflective access before it touches memory.
+
+| Form | Does |
+|---|---|
+| `reflect(e)` | Returns a `ReflectInfo` describing `e`'s class |
+| `getfield(T, e, name)` | Reads field `name` of `e` as type `T` |
+| `setfield(T, e, name, v);` | Writes `v` into field `name` of `e` |
+| `invoke(T, e, name, args...)` | Calls method `name` on `e`, returning `T` |
+| `new_instance(T, name, args...)` | Creates an object of the class called `name` and runs a constructor |
+| `allocate(T, name)` | Creates an object of the class called `name` with default fields, running no constructor |
+
+`ReflectInfo` answers `class_name()`, `parent_name()`, `field_count()`,
+`field_name(i)`, `field_type(i)`, `method_count()`, `method_name(i)`,
+`method_return(i)`, `method_arity(i)` and `method_param_type(i, j)`.
+
+**Out of scope.** Reflection runs only in native x86-64 code: the interpreter
+(`--run`) and the WASM back end (`--compile`) reject a program that uses it with
+`E_REFLECT_UNSUPPORTED_TARGET`. Programs cannot add classes, fields or methods
+at run time. Methods are found by their unique name, and constructors by arity.
+
+**Documentation.**
+
+- [`planning/lo-5-reflection/lo-5-reflection-fsd.pdf`](planning/lo-5-reflection/lo-5-reflection-fsd.pdf):
+  the feature specification. Grammar, type rules, run-time semantics and the
+  order of the run-time checks.
+- [`design_doc/p5/p5-design.pdf`](design_doc/p5/p5-design.pdf): how it is built.
+- [`runtime-abi.md`](runtime-abi.md) §5: every run-time failure, with its exact
+  message and exit status. In short, a failed check prints `lo_reflect: <reason>`
+  to stderr and exits 140. A null receiver for `invoke`, `getfield` or `setfield`
+  exits 102, like an ordinary null method call.
+
+### Building
+
+On x86-64 Linux, with Rust installed, from the repository root:
+
+```sh
+cargo build --release --manifest-path compiler/Cargo.toml
+cargo build --release --lib --manifest-path rust/Cargo.toml
+```
+
+This builds the compiler, `compiler/target/release/lo-compiler`, and the native
+runtime, `rust/target/release/liblo_runtime.a`.
+[`p5-grading-contract.sh`](p5-grading-contract.sh) has the same commands, plus
+the WASM runtime build: `source` it, then run `lo-build`.
+
+### Running an LO-5 program
+
+Compile and link in one step, then run the binary:
+
+```sh
+compiler/target/release/lo-compiler --native prog.lo prog \
+    --runtime rust/target/release/liblo_runtime.a
+./prog < input.txt
+echo $?        # main's return value, 102 or 140 on a failed reflective access
+```
+
+Or in separate steps, the way the grading contract does:
+
+```sh
+compiler/target/release/lo-compiler --emit-asm prog.lo prog.s
+as --64 -o prog.o prog.s
+cc -no-pie -o prog prog.o rust/target/release/liblo_runtime.a -lpthread -ldl -lm
+./prog
+```
+
+`lo-compiler --check prog.lo` runs only the front end. It exits 1 and prints an
+error code such as `[E_REFLECT_TARGET_TYPE]` if the program is rejected.
+
+### Running our tests
+
+```sh
+tests/lo5-reflection/run.sh
+```
+
+The suite has 51 programs: 15 that run to completion, 29 that abort at run time,
+and 7 that the compiler rejects. Each one checks its exact stdout, stderr and
+exit status. [`tests/lo5-reflection/README.md`](tests/lo5-reflection/README.md)
+says what each group covers. The demos in [`demos/`](demos/README.md) are
+longer example programs, each with its own `run.sh`.
+
 ## The three skeletons
 
 Each skeleton is an independently buildable and testable library that produces
