@@ -71,7 +71,7 @@ pub enum Section {
     Writable,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum DataItem {
     U32(u32),
     // A native 64-bit integer word, without relocation.
