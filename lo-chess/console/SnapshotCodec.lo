@@ -1,0 +1,137 @@
+class SnapshotCodec ( SnapshotText json; SnapshotNumber numbers; SerialTypes types; ) [
+    SnapshotCodec(SerialTypes catalog) {
+        json = new SnapshotText();
+        numbers = new SnapshotNumber();
+        types = catalog;
+    }
+] {
+    String encodeValue(SerialField field) {
+        String kind;
+        kind = field.kind();
+        if ((kind = "String")) { return json.quote(field.text()); } else { ; }
+        if ((kind = "int")) { return numbers.format(field.integer()); } else { ; }
+        if ((kind = "bool")) { return (field.flag() ? "true" : "false"); } else { ; }
+        if ((field.reference() = 0)) { return "null"; } else { ; }
+        return ("{ \"ref\": " + (numbers.format(field.reference()) + " }"));
+    }
+
+    String encodeObject(SerialObject entry) {
+        String data;
+        SerialField field;
+        data = ("    {\n      \"id\": " + (numbers.format(entry.id()) + ",\n"));
+        data = (data + ("      \"class\": " + (json.quote(entry.kind()) + ",\n      \"fields\": {")));
+        field = entry.fields();
+        while ((!(field = null))) {
+            data = (data + ("\n        " + (json.quote(field.name()) + (": " + this.encodeValue(field)))));
+            field = field.following();
+            if ((!(field = null))) { data = (data + ","); } else { data = (data + "\n      "); }
+        }
+        return (data + "}\n    }");
+    }
+
+    String encode(SerialSnapshot snapshot) {
+        String data;
+        SerialObject entry, ordered;
+        if ((snapshot = null)) { return ""; } else { ; }
+        entry = snapshot.entries();
+        ordered = null;
+        while ((!(entry = null))) {
+            ordered = new SerialObject(entry.id(), entry.kind(), entry.fields(), ordered);
+            entry = entry.following();
+        }
+        data = ("{\n  \"version\": 2,\n  \"root\": " + (numbers.format(snapshot.root()) + ",\n  \"objects\": [\n"));
+        while ((!(ordered = null))) {
+            data = (data + this.encodeObject(ordered));
+            ordered = ordered.following();
+            if ((!(ordered = null))) { data = (data + ",\n"); } else { ; }
+        }
+        return (data + "\n  ]\n}\n");
+    }
+
+    bool isKind(JsonValue value, String kind) {
+        return ((!(value = null)) & (value.kind() = kind));
+    }
+
+    bool integer(JsonValue value) {
+        return (this.isKind(value, "number") & numbers.parse(value.text()));
+    }
+
+    SerialField decodeField(String name, String kind, JsonValue value, SerialField next) {
+        JsonValue reference;
+        if ((value = null)) { return null; } else { ; }
+        if ((kind = "String")) {
+            if ((!this.isKind(value, "string"))) { return null; } else { ; }
+            return new SerialField(name, kind, value.text(), 0, 0, false, next);
+        } else { ; }
+        if ((kind = "int")) {
+            if ((!this.integer(value))) { return null; } else { ; }
+            return new SerialField(name, kind, "", numbers.value(), 0, false, next);
+        } else { ; }
+        if ((kind = "bool")) {
+            if ((!((value.kind() = "true") | (value.kind() = "false")))) { return null; } else { ; }
+            return new SerialField(name, kind, "", 0, 0, (value.kind() = "true"), next);
+        } else { ; }
+        if ((value.kind() = "null")) {
+            return new SerialField(name, kind, "", 0, 0, false, next);
+        } else { ; }
+        if ((!((value.kind() = "object") & (value.size() = 1)))) { return null; } else { ; }
+        reference = value.property("ref");
+        if ((!this.integer(reference))) { return null; } else { ; }
+        if ((numbers.value() < 1)) { return null; } else { ; }
+        return new SerialField(name, kind, "", 0, numbers.value(), false, next);
+    }
+
+    SerialObject decodeObject(JsonValue entry, SerialObject next) {
+        JsonValue className, fields;
+        ReflectInfo schema;
+        String kind, name;
+        SerialField decoded;
+        int id, index;
+        if ((!((this.isKind(entry, "object")) & (entry.size() = 3)))) { return null; } else { ; }
+        if ((!this.integer(entry.property("id")))) { return null; } else { ; }
+        id = numbers.value();
+        className = entry.property("class");
+        fields = entry.property("fields");
+        if ((!((this.isKind(className, "string")) & this.isKind(fields, "object")))) {
+            return null;
+        } else { ; }
+        kind = className.text();
+        schema = types.metadata(kind);
+        if (((schema = null) | (!(fields.size() = schema.field_count())))) { return null; } else { ; }
+        decoded = null;
+        index = (schema.field_count() - 1);
+        while ((!(index < 0))) {
+            name = schema.field_name(index);
+            decoded = this.decodeField(name, schema.field_type(index), fields.property(name), decoded);
+            if ((decoded = null)) { return null; } else { ; }
+            index = (index - 1);
+        }
+        return new SerialObject(id, kind, decoded, next);
+    }
+
+    SerialSnapshot decode(String data) {
+        JsonReader reader;
+        JsonValue document, objects;
+        JsonEntry entry;
+        SerialObject entries;
+        int root;
+        reader = new JsonReader(json);
+        document = reader.read(data);
+        if ((!((this.isKind(document, "object")) & (document.size() = 3)))) { return null; } else { ; }
+        if ((!((this.integer(document.property("version"))) & (numbers.value() = 2)))) {
+            return null;
+        } else { ; }
+        if ((!this.integer(document.property("root")))) { return null; } else { ; }
+        root = numbers.value();
+        objects = document.property("objects");
+        if ((!this.isKind(objects, "array"))) { return null; } else { ; }
+        entry = objects.entries();
+        entries = null;
+        while ((!(entry = null))) {
+            entries = this.decodeObject(entry.value(), entries);
+            if ((entries = null)) { return null; } else { ; }
+            entry = entry.following();
+        }
+        return new SerialSnapshot(root, entries);
+    }
+}

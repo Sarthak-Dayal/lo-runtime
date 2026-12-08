@@ -1,0 +1,27 @@
+// Value records are independent of the objects being saved. Reference ID 0 is null.
+class SerialField (
+    String fieldName, fieldType, textValue;
+    int integerValue, referenceId;
+    bool booleanValue;
+    SerialField next;
+) {
+    String name() { return fieldName; }
+    String kind() { return fieldType; }
+    String text() { return textValue; }
+    int integer() { return integerValue; }
+    int reference() { return referenceId; }
+    bool flag() { return booleanValue; }
+    SerialField following() { return next; }
+}
+
+class SerialObject ( int objectId; String className; SerialField members; SerialObject next; ) {
+    int id() { return objectId; }
+    String kind() { return className; }
+    SerialField fields() { return members; }
+    SerialObject following() { return next; }
+}
+
+class SerialSnapshot ( int rootId; SerialObject objects; ) {
+    int root() { return rootId; }
+    SerialObject entries() { return objects; }
+}

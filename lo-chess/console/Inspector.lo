@@ -1,0 +1,183 @@
+// Only approved chess edits are exposed by the command interface.
+class Inspector () {
+    void printField(ReflectInfo info, int index) {
+        out.print_string(("  " + info.field_name(index)));
+        out.print_string((": " + info.field_type(index)));
+        out.print_string(" = ");
+    }
+
+    void inspectPiece(Piece piece) {
+        ReflectInfo info;
+        int i;
+        String field, kind;
+        info = reflect(piece);
+        out.print_string(info.class_name());
+        out.println();
+        i = 0;
+        while ((i < info.field_count())) {
+            field = info.field_name(i);
+            kind = info.field_type(i);
+            this.printField(info, i);
+            if ((kind = "int")) {
+                out.print_int(getfield(int, piece, field));
+            } else {
+                if ((kind = "String")) {
+                    out.print_string(("\"" + (getfield(String, piece, field) + "\"")));
+                } else {
+                    if ((kind = "bool")) {
+                        out.print_bool(getfield(bool, piece, field));
+                    } else { out.print_string("<object>"); }
+                }
+            }
+            out.println();
+            i = (i + 1);
+        }
+    }
+
+    void inspectGame(Game game) {
+        ReflectInfo info;
+        int i;
+        String field, kind;
+        info = reflect(game);
+        out.print_string(info.class_name());
+        out.println();
+        i = 0;
+        while ((i < info.field_count())) {
+            field = info.field_name(i);
+            kind = info.field_type(i);
+            this.printField(info, i);
+            if ((kind = "bool")) {
+                out.print_bool(getfield(bool, game, field));
+            } else {
+                if ((kind = "int")) {
+                    out.print_int(getfield(int, game, field));
+                } else {
+                    if ((kind = "String")) {
+                        out.print_string(getfield(String, game, field));
+                    } else { out.print_string("<object>"); }
+                }
+            }
+            out.println();
+            i = (i + 1);
+        }
+    }
+
+    bool hasField(ReflectInfo info, String name, String expected) {
+        int i;
+        i = 0;
+        while ((i < info.field_count())) {
+            if ((info.field_name(i) = name)) {
+                return (info.field_type(i) = expected);
+            } else { ; }
+            i = (i + 1);
+        }
+        return false;
+    }
+
+    String setKind(Game game, int square, Piece piece, String field, String value) {
+        Square target;
+        Board board;
+        Piece replacement;
+        bool whiteCheck, blackCheck;
+        if ((value = "King")) { return "An edit cannot create another king."; } else { ; }
+        if ((!((value = "Pawn") | game.promotionKind(value)))) {
+            return "Use Pawn, Knight, Bishop, Rook, or Queen.";
+        } else { ; }
+        if ((piece.kindOf() = value)) { return "The piece already has that kind."; } else { ; }
+        board = getfield(Board, game, "board");
+        target = board.squareAt(square);
+        whiteCheck = game.inCheck(1);
+        blackCheck = game.inCheck((~1));
+        replacement = new_instance(Piece, value, piece.isWhite());
+        setfield(Piece, target, "occupant", replacement);
+        if (game.introducesCheck(whiteCheck, blackCheck)) {
+            setfield(Piece, target, "occupant", piece);
+            return "That edit would put a king in check.";
+        } else { ; }
+        game.finishPieceEdit();
+        return "";
+    }
+
+    String setColor(Game game, Piece piece, String value) {
+        bool white, before, whiteCheck, blackCheck;
+        if ((!((((value = "White") | (value = "Black")) | ((value = "true") | (value = "false"))) |
+                ((value = "0") | (value = "1"))))) { return "Use White or Black."; } else { ; }
+        white = (((value = "White") | (value = "true")) | (value = "1"));
+        before = getfield(bool, piece, "white");
+        if ((white ? before : (!before))) { return "The piece already has that color."; } else { ; }
+        whiteCheck = game.inCheck(1);
+        blackCheck = game.inCheck((~1));
+        setfield(bool, piece, "white", white);
+        if (game.introducesCheck(whiteCheck, blackCheck)) {
+            setfield(bool, piece, "white", before);
+            return "That edit would put a king in check.";
+        } else { ; }
+        piece.setCastling(false);
+        game.finishPieceEdit();
+        return "";
+    }
+
+    String relocate(Game game, int source, int target, Piece piece) {
+        Board board;
+        Square origin, destination;
+        Piece captured;
+        bool whiteCheck, blackCheck;
+        if ((source = target)) { return "The piece is already on that square."; } else { ; }
+        board = getfield(Board, game, "board");
+        origin = board.squareAt(source);
+        destination = board.squareAt(target);
+        if ((destination = null)) { return "Invalid destination square."; } else { ; }
+        captured = getfield(Piece, destination, "occupant");
+        if (((!(captured = null)) & (captured.kindOf() = "King"))) {
+            return "An edit cannot replace a king.";
+        } else { ; }
+        whiteCheck = game.inCheck(1);
+        blackCheck = game.inCheck((~1));
+        setfield(Piece, origin, "occupant", null);
+        setfield(Piece, destination, "occupant", piece);
+        if (game.introducesCheck(whiteCheck, blackCheck)) {
+            setfield(Piece, destination, "occupant", captured);
+            setfield(Piece, origin, "occupant", piece);
+            return "That edit would put a king in check.";
+        } else { ; }
+        piece.setCastling(false);
+        game.finishPieceEdit();
+        return "";
+    }
+
+    String setPiece(Game game, int square, String field, String value) {
+        Piece piece;
+        BoardText notation;
+        piece = game.pieceAt(square);
+        if ((piece = null)) { return "There is no piece on that square."; } else { ; }
+        if ((field = "castling")) { return this.setCastling(game, square, piece, value); } else { ; }
+        if ((piece.kindOf() = "King")) {
+            if ((field = "kind")) { return "A king's kind cannot be edited."; } else { ; }
+            return "A king cannot be edited or relocated.";
+        } else { ; }
+        if ((field = "kind")) { return this.setKind(game, square, piece, field, value); } else { ; }
+        if ((field = "color")) { return this.setColor(game, piece, value); } else { ; }
+        if ((field = "position")) {
+            notation = new BoardText();
+            return this.relocate(game, square, notation.squareIndex(value), piece);
+        } else { ; }
+        return "Use kind, color, position, or castling for a piece edit.";
+    }
+
+    String setCastling(Game game, int square, Piece piece, String value) {
+        bool enabled;
+        if ((!this.hasField(reflect(piece), "castling", "bool"))) {
+            return "Only kings and rooks have castling rights.";
+        } else { ; }
+        if ((!(((value = "true") | (value = "false")) | ((value = "1") | (value = "0"))))) {
+            return "Use true or false for castling.";
+        } else { ; }
+        enabled = ((value = "true") | (value = "1"));
+        if ((enabled & (!game.homeForCastling(piece, square)))) {
+            return "The piece must be on its home square.";
+        } else { ; }
+        setfield(bool, piece, "castling", enabled);
+        game.refreshResult();
+        return "";
+    }
+}

@@ -1,0 +1,11 @@
+class Piece extends Serial ( bool white; ) [
+    Piece(bool side) { super(); white = side; }
+] {
+    bool isWhite() { return white; }
+    int colorOf() { return (white ? 1 : (~1)); }
+    String kindOf() { return ""; }
+    bool canCastle() { return false; }
+    void setCastling(bool eligible) { ; }
+    bool attacks(Board board, int source, int destination) { return false; }
+    int absolute(int value) { return ((value < 0) ? (~value) : value); }
+}

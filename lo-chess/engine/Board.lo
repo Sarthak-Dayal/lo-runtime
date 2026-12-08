@@ -1,0 +1,108 @@
+// Eight rank lists. Square indices run from a1 = 0 to h8 = 63.
+class Board extends Serial (
+    Square rankOne, rankTwo, rankThree, rankFour;
+    Square rankFive, rankSix, rankSeven, rankEight;
+) [
+    Board() {
+        super();
+        rankOne = this.buildRank(0);
+        rankTwo = this.buildRank(1);
+        rankThree = this.buildRank(2);
+        rankFour = this.buildRank(3);
+        rankFive = this.buildRank(4);
+        rankSix = this.buildRank(5);
+        rankSeven = this.buildRank(6);
+        rankEight = this.buildRank(7);
+    }
+] {
+    Square buildRank(int rank) {
+        Square head;
+        int index, first;
+        head = null;
+        first = (rank * 8);
+        index = (first + 7);
+        while ((!(index < first))) {
+            head = new Square(index, null, head);
+            index = (index - 1);
+        }
+        return head;
+    }
+
+    Square rankHead(int rank) {
+        if ((rank = 0)) { return rankOne; } else { ; }
+        if ((rank = 1)) { return rankTwo; } else { ; }
+        if ((rank = 2)) { return rankThree; } else { ; }
+        if ((rank = 3)) { return rankFour; } else { ; }
+        if ((rank = 4)) { return rankFive; } else { ; }
+        if ((rank = 5)) { return rankSix; } else { ; }
+        if ((rank = 6)) { return rankSeven; } else { ; }
+        if ((rank = 7)) { return rankEight; } else { ; }
+        return null;
+    }
+
+    Square squareAt(int index) {
+        Square square;
+        int steps;
+        if (((index < 0) | (index > 63))) { return null; } else { ; }
+        square = this.rankHead((index / 8));
+        steps = (index % 8);
+        while ((steps > 0)) {
+            square = square.nextInRank();
+            steps = (steps - 1);
+        }
+        return square;
+    }
+
+    Piece pieceAt(int index) {
+        Square square;
+        square = this.squareAt(index);
+        return ((square = null) ? null : square.pieceAt());
+    }
+
+    String backRankKind(int file) {
+        if (((file = 0) | (file = 7))) { return "Rook"; } else { ; }
+        if (((file = 1) | (file = 6))) { return "Knight"; } else { ; }
+        if (((file = 2) | (file = 5))) { return "Bishop"; } else { ; }
+        return ((file = 3) ? "Queen" : "King");
+    }
+
+    void setup() {
+        int file;
+        String kind;
+        file = 0;
+        while ((file < 8)) {
+            kind = this.backRankKind(file);
+            (this.squareAt(file)).place(new_instance(Piece, kind, true));
+            (this.squareAt((file + 8))).place(new Pawn(true));
+            (this.squareAt((file + 48))).place(new Pawn(false));
+            (this.squareAt((file + 56))).place(new_instance(Piece, kind, false));
+            file = (file + 1);
+        }
+    }
+
+    int direction(int n) { return ((n = 0) ? 0 : ((n < 0) ? (~1) : 1)); }
+
+    bool clearRay(int source, int target, int dr, int df) {
+        int step, at;
+        step = ((8 * this.direction(dr)) + this.direction(df));
+        at = (source + step);
+        while ((!(at = target))) {
+            if ((!(this.pieceAt(at) = null))) { return false; } else { ; }
+            at = (at + step);
+        }
+        return true;
+    }
+
+    void enableStartingCastles() {
+        int index;
+        Piece piece;
+        index = 0;
+        while ((index < 64)) {
+            if (((index < 8) | (index > 55))) {
+                piece = this.pieceAt(index);
+                if ((!(piece = null))) { piece.setCastling(true); } else { ; }
+            } else { ; }
+            index = (index + 1);
+        }
+    }
+}

@@ -1,0 +1,93 @@
+// The generic serializer checks the graph schema. Chess checks the position.
+class ChessSnapshotCheck () {
+    bool validKind(String kind) {
+        return (((kind = "Pawn") | ((kind = "Knight") | (kind = "Bishop"))) |
+                ((kind = "Rook") | ((kind = "Queen") | (kind = "King"))));
+    }
+
+    bool validBoard(Board board) {
+        int rank, file, whites, blacks, color, seen;
+        SerialObjects pieces;
+        Square square;
+        Piece piece;
+        String kind;
+        if ((board = null)) { return false; } else { ; }
+        pieces = new SerialObjects();
+        rank = 0;
+        while ((rank < 8)) {
+            square = board.rankHead(rank);
+            file = 0;
+            while ((file < 8)) {
+                if (((square = null) | (!(square.indexOf() = ((rank * 8) + file))))) {
+                    return false;
+                } else { ; }
+                piece = square.pieceAt();
+                if ((!(piece = null))) {
+                    seen = pieces.size();
+                    if ((!(pieces.identify(piece) > seen))) { return false; } else { ; }
+                    kind = piece.kindOf();
+                    color = piece.colorOf();
+                    if (((!this.validKind(kind)) | (!((color = 1) | (color = (~1)))))) {
+                        return false;
+                    } else { ; }
+                    if ((kind = "King")) {
+                        if ((color = 1)) { whites = (whites + 1); } else { blacks = (blacks + 1); }
+                    } else { ; }
+                } else { ; }
+                square = square.nextInRank();
+                file = (file + 1);
+            }
+            if ((!(square = null))) { return false; } else { ; }
+            rank = (rank + 1);
+        }
+        return ((whites = 1) & (blacks = 1));
+    }
+
+    bool validHistory(MoveRecord record) {
+        MoveRecord one, two;
+        one = record;
+        two = record;
+        while (((!(two = null)) & (!(two.older() = null)))) {
+            one = one.older();
+            two = (two.older()).older();
+            if ((one = two)) { return false; } else { ; }
+        }
+        while ((!(record = null))) {
+            if (((record.fromIndex() < 0) | ((record.fromIndex() > 63) |
+                ((record.toIndex() < 0) | (record.toIndex() > 63))))) {
+                return false;
+            } else { ; }
+            if (((!this.validKind(record.beforeKind())) | (!this.validKind(record.afterKind())))) {
+                return false;
+            } else { ; }
+            record = record.older();
+        }
+        return true;
+    }
+
+    bool validEnPassant(Game game, int side) {
+        int target, rank;
+        Piece pawn;
+        target = getfield(int, game, "enPassant");
+        if ((target = (~1))) { return true; } else { ; }
+        rank = ((side = 1) ? 5 : 2);
+        if (((target < 0) | ((target > 63) | (!((target / 8) = rank))))) { return false; } else { ; }
+        if ((!(game.pieceAt(target) = null))) { return false; } else { ; }
+        pawn = game.pieceAt((target - (8 * side)));
+        return ((!(pawn = null)) & ((pawn.kindOf() = "Pawn") & (pawn.colorOf() = (~side))));
+    }
+
+    bool valid(Game game) {
+        int side;
+        String status;
+        side = game.sideToMove();
+        if ((!((side = 1) | (side = (~1))))) { return false; } else { ; }
+        if ((!this.validBoard(getfield(Board, game, "board")))) { return false; } else { ; }
+        if ((!this.validHistory(game.moveHistory()))) { return false; } else { ; }
+        if ((!this.validEnPassant(game, side))) { return false; } else { ; }
+        if (game.inCheck((~side))) { return false; } else { ; }
+        status = game.status();
+        game.refreshResult();
+        return (game.status() = status);
+    }
+}

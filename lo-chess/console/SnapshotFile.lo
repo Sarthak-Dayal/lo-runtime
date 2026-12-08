@@ -1,0 +1,16 @@
+// Disk transport for an LO GameStore backed by the shared serializer.
+class SnapshotFile () {
+    String write(String snapshot) {
+        out.print_string(("\u{1d}" + snapshot));
+        return in.read_string();
+    }
+
+    void newGame() { out.print_string("\u{19}"); }
+
+    void acceptLoaded() { out.print_string("\u{18}"); }
+
+    String read(String name) {
+        out.print_string(("\u{1c}" + name));
+        return in.read_string();
+    }
+}

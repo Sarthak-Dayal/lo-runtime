@@ -1,0 +1,23 @@
+class Pawn extends Piece (  ) [
+    Pawn(bool side) { super(side); }
+] {
+    String kindOf() { return "Pawn"; }
+    bool attacks(Board board, int source, int destination) {
+        int dr, df, ar, af;
+        if ((source = destination)) { return false; } else { ; }
+        dr = ((destination / 8) - (source / 8));
+        df = ((destination % 8) - (source % 8));
+        ar = this.absolute(dr);
+        af = this.absolute(df);
+        return ((dr = this.colorOf()) & (af = 1));
+    }
+
+    bool canAdvance(Board board, int source, int target) {
+        int step, home;
+        step = (this.isWhite() ? 8 : (~8));
+        home = (this.isWhite() ? 1 : 6);
+        if ((target = (source + step))) { return true; } else { ; }
+        return ((((source / 8) = home) & (target = (source + (2 * step)))) &
+                (board.pieceAt((source + step)) = null));
+    }
+}

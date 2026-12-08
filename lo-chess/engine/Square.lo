@@ -1,0 +1,14 @@
+// A fixed board position and the next square in the same rank.
+class Square extends Serial ( int index; Piece occupant; Square next; ) [
+    Square(int squareIndex, Piece piece, Square following) {
+        super();
+        index = squareIndex;
+        occupant = piece;
+        next = following;
+    }
+] {
+    int indexOf() { return index; }
+    Piece pieceAt() { return occupant; }
+    Square nextInRank() { return next; }
+    void place(Piece piece) { occupant = piece; }
+}

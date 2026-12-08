@@ -1,0 +1,106 @@
+class JsonEntry ( String key; JsonValue member; JsonEntry next; ) {
+    JsonValue value() { return member; }
+    JsonEntry following() { return next; }
+
+    JsonValue find(String name) {
+        JsonEntry entry;
+        entry = this;
+        while ((!(entry = null))) {
+            if ((entry.name() = name)) { return entry.value(); } else { ; }
+            entry = entry.following();
+        }
+        return null;
+    }
+
+    String name() { return key; }
+}
+
+class JsonValue ( String tokenType, scalar; JsonEntry members; ) {
+    String kind() { return tokenType; }
+    String text() { return scalar; }
+    JsonEntry entries() { return members; }
+
+    JsonValue property(String name) {
+        return ((members = null) ? null : members.find(name));
+    }
+
+    int size() {
+        JsonEntry entry;
+        int count;
+        entry = members;
+        while ((!(entry = null))) {
+            count = (count + 1);
+            entry = entry.following();
+        }
+        return count;
+    }
+}
+
+// The native bridge supplies tokens. LO parses the nested JSON values.
+class JsonReader ( SnapshotText input; String token; ) [
+    JsonReader(SnapshotText text) { input = text; token = ""; }
+] {
+    void advance() { token = input.jsonToken(); }
+
+    JsonValue collection(int depth, bool object) {
+        JsonValue member;
+        JsonEntry members;
+        String closer, kind, key;
+        closer = (object ? "}" : "]");
+        kind = (object ? "object" : "array");
+        members = null;
+        this.advance();
+        if ((token = closer)) {
+            this.advance();
+            return new JsonValue(kind, "", members);
+        } else { ; }
+        while (true) {
+            key = "";
+            if (object) {
+                if ((!(token = "string"))) { return null; } else { ; }
+                key = input.jsonValue();
+                if (((!(members = null)) & (!(members.find(key) = null)))) { return null; } else { ; }
+                this.advance();
+                if ((!(token = ":"))) { return null; } else { ; }
+                this.advance();
+            } else { ; }
+            member = this.value((depth + 1));
+            if ((member = null)) { return null; } else { ; }
+            members = new JsonEntry(key, member, members);
+            if ((token = closer)) {
+                this.advance();
+                return new JsonValue(kind, "", members);
+            } else { ; }
+            if ((!(token = ","))) { return null; } else { ; }
+            this.advance();
+        }
+        return null;
+    }
+
+    JsonValue value(int depth) {
+        String kind, content;
+        if ((depth > 32)) { return null; } else { ; }
+        if ((token = "{")) { return this.collection(depth, true); } else { ; }
+        if ((token = "[")) { return this.collection(depth, false); } else { ; }
+        kind = token;
+        if (((kind = "string") | (kind = "number"))) {
+            content = input.jsonValue();
+        } else {
+            if ((!(((kind = "true") | (kind = "false")) | (kind = "null")))) {
+                return null;
+            } else { ; }
+            content = "";
+        }
+        this.advance();
+        return new JsonValue(kind, content, null);
+    }
+
+    JsonValue read(String text) {
+        JsonValue document;
+        input.open(text);
+        this.advance();
+        document = this.value(0);
+        input.close();
+        return ((token = "end") ? document : null);
+    }
+}

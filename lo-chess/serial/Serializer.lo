@@ -1,0 +1,167 @@
+class Serializer ( SerialTypes types; String problem; ) [
+    Serializer(SerialTypes allowed) { types = allowed; problem = ""; }
+] {
+    String error() { return problem; }
+
+    SerialField captureField(Serial object, String name, String kind,
+                             SerialObjects identities, SerialField next) {
+        if ((kind = "int")) {
+            return new SerialField(name, kind, "", getfield(int, object, name), 0, false, next);
+        } else { ; }
+        if ((kind = "bool")) {
+            return new SerialField(name, kind, "", 0, 0, getfield(bool, object, name), next);
+        } else { ; }
+        if ((kind = "String")) {
+            return new SerialField(name, kind, getfield(String, object, name), 0, 0, false, next);
+        } else { ; }
+        if (types.contains(kind)) {
+            return new SerialField(name, kind, "", 0,
+                                   identities.identify(getfield(Serial, object, name)), false, next);
+        } else { ; }
+        problem = ("Unsupported serial field type: " + kind);
+        return null;
+    }
+
+    SerialSnapshot capture(Serial root) {
+        SerialObjects identities;
+        SerialObject entries;
+        SerialField fields;
+        Serial object;
+        ReflectInfo info;
+        int rootId, id, index;
+        String kind;
+        problem = "";
+        if ((root = null)) {
+            problem = "A snapshot must have a root object.";
+            return null;
+        } else { ; }
+        identities = new SerialObjects();
+        rootId = identities.identify(root);
+        entries = null;
+        id = rootId;
+        while ((!(id > identities.size()))) {
+            object = identities.find(id);
+            info = reflect(object);
+            kind = info.class_name();
+            if ((!types.contains(kind))) {
+                problem = ("Unregistered serial class: " + kind);
+                return null;
+            } else { ; }
+            fields = null;
+            index = (info.field_count() - 1);
+            while ((!(index < 0))) {
+                fields = this.captureField(object, info.field_name(index),
+                                           info.field_type(index), identities, fields);
+                if ((fields = null)) { return null; } else { ; }
+                index = (index - 1);
+            }
+            entries = new SerialObject(id, kind, fields, entries);
+            id = (id + 1);
+        }
+        return new SerialSnapshot(rootId, entries);
+    }
+
+    bool restoreField(Serial object, SerialField field, SerialObjects identities) {
+        String kind, name;
+        Serial link;
+        ReflectInfo info;
+        kind = field.kind();
+        name = field.name();
+        if ((kind = "int")) {
+            setfield(int, object, name, field.integer());
+        } else {
+            if ((kind = "bool")) {
+                setfield(bool, object, name, field.flag());
+            } else {
+                if ((kind = "String")) {
+                    setfield(String, object, name, field.text());
+                } else {
+                    if ((!types.contains(kind))) {
+                        problem = ("Unsupported serial field type: " + kind);
+                        return false;
+                    } else { ; }
+                    link = null;
+                    if ((!(field.reference() = 0))) {
+                        link = identities.find(field.reference());
+                        if ((link = null)) {
+                            problem = "Snapshot contains a missing reference.";
+                            return false;
+                        } else { ; }
+                        info = reflect(link);
+                        if ((!types.accepts(kind, info.class_name()))) {
+                            problem = "Snapshot contains a reference of the wrong class.";
+                            return false;
+                        } else { ; }
+                    } else { ; }
+                    setfield(Serial, object, name, link);
+                }
+            }
+        }
+        return true;
+    }
+
+    bool restoreFields(Serial object, SerialField field, SerialObjects identities) {
+        ReflectInfo info;
+        int index, count;
+        info = reflect(object);
+        index = 0;
+        count = info.field_count();
+        while ((index < count)) {
+            if (((field = null) | ((!(field.name() = info.field_name(index))) |
+                                    (!(field.kind() = info.field_type(index)))))) {
+                problem = ("Snapshot fields do not match " + info.class_name());
+                return false;
+            } else { ; }
+            if ((!this.restoreField(object, field, identities))) { return false; } else { ; }
+            field = field.following();
+            index = (index + 1);
+        }
+        if ((!(field = null))) {
+            problem = ("Snapshot has extra fields for " + info.class_name());
+            return false;
+        } else { ; }
+        return true;
+    }
+
+    Serial restore(SerialSnapshot snapshot) {
+        SerialObjects identities;
+        SerialObject entry;
+        Serial object, root;
+        String kind;
+        int id;
+        problem = "";
+        if ((snapshot = null)) {
+            problem = "There is no snapshot to restore.";
+            return null;
+        } else { ; }
+        identities = new SerialObjects();
+        entry = snapshot.entries();
+        while ((!(entry = null))) {
+            id = entry.id();
+            kind = entry.kind();
+            if (((id < 1) | (!(identities.find(id) = null)))) {
+                problem = "Snapshot contains an invalid or duplicate object ID.";
+                return null;
+            } else { ; }
+            if ((!types.contains(kind))) {
+                problem = ("Unregistered serial class: " + kind);
+                return null;
+            } else { ; }
+            object = allocate(Serial, kind);
+            identities.add(id, object);
+            entry = entry.following();
+        }
+        root = identities.find(snapshot.root());
+        if ((root = null)) {
+            problem = "Snapshot root ID is missing.";
+            return null;
+        } else { ; }
+        entry = snapshot.entries();
+        while ((!(entry = null))) {
+            object = identities.find(entry.id());
+            if ((!this.restoreFields(object, entry.fields(), identities))) { return null; } else { ; }
+            entry = entry.following();
+        }
+        return root;
+    }
+}

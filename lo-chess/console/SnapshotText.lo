@@ -1,0 +1,29 @@
+// Generic length-framed UTF-8 records, carried through the native console bridge.
+class SnapshotText ( String state, value; ) [
+    SnapshotText() { state = ""; value = ""; }
+] {
+    String quote(String text) {
+        out.print_string(("\u{1b}Q" + text));
+        return in.read_string();
+    }
+
+    String jsonToken() {
+        out.print_string("\u{1b}J");
+        return in.read_string();
+    }
+
+    String jsonValue() { return in.read_string(); }
+
+    void open(String text) { out.print_string(("\u{1b}B" + text)); }
+    void close() { out.print_string("\u{1b}C"); }
+
+    bool next() {
+        out.print_string("\u{1b}N");
+        state = in.read_string();
+        value = ((state = "ok") ? in.read_string() : "");
+        return (state = "ok");
+    }
+
+    String text() { return value; }
+    bool ended() { return (state = "end"); }
+}

@@ -1,0 +1,98 @@
+\documentclass[10pt,letterpaper]{article}
+\usepackage[margin=0.72in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{xcolor}
+\usepackage{booktabs,tabularx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={LiveOak Chess — Class structure},pdfsubject={Engine, serializer, console, and native bridge}}
+
+\definecolor{ink}{HTML}{162F2B}
+\definecolor{accent}{HTML}{23675A}
+\definecolor{wash}{HTML}{EAF3EF}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\sectionline}[1]{%
+  \par\medskip\noindent{\large\bfseries\color{accent}#1}\par\smallskip}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+\setlength{\emergencystretch}{1em}
+\setlength{\tabcolsep}{6pt}
+\renewcommand{\arraystretch}{1.13}
+\pagestyle{empty}
+
+\begin{document}
+{\color{ink}\fontsize{25}{28}\selectfont\bfseries LiveOak Chess}\par
+{\large Class structure and runtime boundaries}\par
+\vspace{3pt}
+The engine and console are written in LiveOak. One \code{Game} drives both the
+terminal and the optional Tk window.
+
+\sectionline{Engine object graph}
+\begin{center}
+\begin{tikzpicture}[
+  box/.style={draw=accent,fill=wash,rounded corners=2pt,minimum height=7.5mm,
+              minimum width=26mm,font=\ttfamily\small,text=ink},
+  field/.style={font=\scriptsize\ttfamily,text=ink,fill=white,inner sep=1pt},
+  arrow/.style={-{Latex[length=2mm]},draw=accent}
+]
+  \node[box] (game) at (0,0) {Game};
+  \node[box] (board) at (3.6,0) {Board};
+  \node[box] (square) at (8.1,0) {Square};
+  \node[box] (piece) at (12.2,0) {Piece};
+  \node[box] (history) at (3.6,-1) {MoveRecord};
+  \draw[arrow] (game) -- node[field,above] {board} (board);
+  \draw[arrow] (board) -- node[field,above] {8 rank heads} (square);
+  \draw[arrow] (square) -- node[field,above] {occupant} (piece);
+  \draw[arrow] (game.south) |- node[field,near end,above] {history} (history.west);
+  \draw[arrow] (square.south) .. controls +(0,-0.65) and +(0,-0.65) ..
+    node[field,below] {next} (square.south east);
+  \draw[arrow] (history.east) .. controls +(1.15,0) and +(1.15,-0.65) ..
+    node[field,right] {previous} (history.south east);
+\end{tikzpicture}
+\end{center}
+\vspace{-4pt}
+\begin{tabularx}{\linewidth}{@{}>{\color{ink}}l X@{}}
+\toprule
+\textbf{Class} & \textbf{Responsibility} \\
+\midrule
+\code{Game} & Owns the board, turn, en passant target, result, and move history. \code{play} validates and commits normal moves. \\
+\code{Board}, \code{Square} & Eight linked rank lists model the board. Each square has a fixed index, a nullable occupant, and a link to the next square in its rank. \\
+\code{Piece} & Stores a boolean color. Pawn, Knight, Bishop, Rook, Queen, and King extend it and implement movement geometry. Kings and rooks carry their own castling flags. \\
+\code{Candidate} & Applies and reverses a trial move while the engine checks king safety. \\
+\code{MoveRecord} & Stores committed coordinates, capture details, and piece kinds by value. It links to the previous record. \\
+\bottomrule
+\end{tabularx}
+
+\sectionline{Reflective serializer}
+\code{Game}, \code{Board}, \code{Square}, \code{Piece}, and \code{MoveRecord}
+extend the \code{Serial} marker class. \code{Candidate} exists only during move validation.
+The serializer starts at \code{Game}, uses \code{ReflectInfo} and typed
+\code{getfield} calls, and assigns each object an ID. \code{restore} uses
+\code{allocate} first, then \code{setfield} to reconnect references and restore
+values. Shared references and cycles survive the round trip.
+
+\code{ChessGameStore} turns the snapshot into JSON through \code{SnapshotCodec}.
+The file records a version, root ID, and object table. \code{ChessSnapshotCheck}
+validates the reconstructed position before the console adopts it.
+
+\sectionline{Console and native bridge}
+\textbf{LO console.} \code{Main} runs the event loop. \code{CommandLine} tokenizes
+input, \code{ChessCommandParser} validates its syntax, and \code{ChessConsole}
+dispatches commands and renders board updates. \code{Inspector} handles
+reflective \code{inspect} and \code{set} commands, including king safeguards. For \code{set kind}, \code{Inspector} calls \code{new\_instance} directly and rolls back the replacement if it puts a king newly in check. Castling requires eligibility on both the king and the rook.
+
+\textbf{Native bridge and GUI.} The C bridge wraps LO standard I/O at link time
+and waits for terminal input or a GUI socket event with \code{poll()}. Python/Tk displays LO's board frames and
+returns clicks and button events. The bridge also writes checkpoints atomically
+under \code{saves/} and records the last checkpoint path in \code{saves/.latest}
+for startup resume.
+
+\sectionline{One move through the system}
+Type \code{move e2 e4} or click the two squares. The console passes the move to
+\code{Game.play}, which tests the candidate and commits the move. The store then
+serializes the updated game, the bridge writes the checkpoint, and both interfaces
+display the resulting board.
+
+\end{document}

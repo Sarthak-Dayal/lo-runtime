@@ -1,0 +1,57 @@
+class SerialType ( String className, parentName; ReflectInfo schema; SerialType next; ) {
+    String name() { return className; }
+    String parent() { return parentName; }
+    ReflectInfo metadata() { return schema; }
+    SerialType following() { return next; }
+}
+
+class SerialTypes ( SerialType types; ) [
+    SerialTypes() { types = null; }
+] {
+    SerialType lookup(String name) {
+        SerialType type;
+        type = types;
+        while ((!(type = null))) {
+            if ((type.name() = name)) { return type; } else { ; }
+            type = type.following();
+        }
+        return null;
+    }
+
+    bool contains(String name) {
+        return ((name = "Serial") | (!(this.lookup(name) = null)));
+    }
+
+    // Register a trusted object. Register a parent before its subclasses.
+    bool register(Serial sample) {
+        ReflectInfo info;
+        String name, parent;
+        if ((sample = null)) { return false; } else { ; }
+        info = reflect(sample);
+        name = info.class_name();
+        if (this.contains(name)) { return true; } else { ; }
+        parent = info.parent_name();
+        if ((!this.contains(parent))) { return false; } else { ; }
+        types = new SerialType(name, parent, info, types);
+        return true;
+    }
+
+    ReflectInfo metadata(String name) {
+        SerialType type;
+        if ((name = "Serial")) { return reflect(new Serial()); } else { ; }
+        type = this.lookup(name);
+        return ((type = null) ? null : type.metadata());
+    }
+
+    bool accepts(String declared, String actual) {
+        SerialType type;
+        if ((!this.contains(declared))) { return false; } else { ; }
+        while ((!(actual = "Serial"))) {
+            type = this.lookup(actual);
+            if ((type = null)) { return false; } else { ; }
+            if ((actual = declared)) { return true; } else { ; }
+            actual = type.parent();
+        }
+        return (declared = "Serial");
+    }
+}

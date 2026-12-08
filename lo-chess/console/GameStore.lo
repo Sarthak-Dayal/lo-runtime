@@ -1,0 +1,6 @@
+// Store contract for the console and optional alternate configurations.
+class GameStore () {
+    String save(Game game) { return ""; }
+    void newGame() { ; }
+    Game load(String name) { return null; }
+}

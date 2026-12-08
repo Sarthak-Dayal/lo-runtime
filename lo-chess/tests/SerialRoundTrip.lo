@@ -1,0 +1,133 @@
+class SerialTestNode extends Serial ( int number; bool ready; String label; SerialTestNode link; ) [
+    SerialTestNode(int value, bool flag, String text) {
+        super();
+        number = value;
+        ready = flag;
+        label = text;
+    }
+] { }
+
+class SerialTestChild extends SerialTestNode () [
+    SerialTestChild() { super((~7), true, "Line 1\nLine 2"); }
+] { }
+
+class SerialTestRoot extends Serial ( SerialTestNode left, right, missing; ) [
+    SerialTestRoot(SerialTestNode shared) {
+        super();
+        left = shared;
+        right = shared;
+    }
+] { }
+
+class Main () {
+    int graphRoundTrip() {
+        Serializer serializer;
+        SerialTypes types;
+        SerialTestChild child;
+        SerialTestNode left;
+        SerialTestRoot original, copy;
+        Serial restored;
+        SerialSnapshot snapshot;
+        SerialObject record;
+        SerialField field;
+        int count;
+        child = new SerialTestChild();
+        original = new SerialTestRoot(child);
+        setfield(Serial, child, "link", child);
+
+        types = new SerialTypes();
+        if ((!types.register(new SerialTestNode(0, false, "")))) { return 1; } else { ; }
+        if ((!types.register(child))) { return 2; } else { ; }
+        if ((!types.register(original))) { return 3; } else { ; }
+        serializer = new Serializer(types);
+        snapshot = serializer.capture(original);
+        if ((snapshot = null)) { return 4; } else { ; }
+        record = snapshot.entries();
+        count = 0;
+        while ((!(record = null))) {
+            count = (count + 1);
+            record = record.following();
+        }
+        if ((!(count = 2))) { return 5; } else { ; }
+        setfield(String, child, "label", "changed after capture");
+        restored = serializer.restore(snapshot);
+        if ((!(restored instanceof SerialTestRoot))) { return 6; } else { ; }
+        copy = ((SerialTestRoot) restored);
+        left = getfield(SerialTestNode, copy, "left");
+        if (((left = child) | (!(left instanceof SerialTestChild)))) { return 7; } else { ; }
+        if ((!(getfield(SerialTestNode, copy, "right") = left))) { return 8; } else { ; }
+        if ((!(getfield(SerialTestNode, copy, "missing") = null))) { return 9; } else { ; }
+        if ((!(getfield(SerialTestNode, left, "link") = left))) { return 10; } else { ; }
+        if ((!(getfield(int, left, "number") = (~7)))) { return 11; } else { ; }
+        if ((!getfield(bool, left, "ready"))) { return 12; } else { ; }
+        if ((!(getfield(String, left, "label") = "Line 1\nLine 2"))) { return 13; } else { ; }
+
+        record = snapshot.entries();
+        while ((!(record.id() = snapshot.root()))) { record = record.following(); }
+        field = record.fields();
+        setfield(int, field, "referenceId", 99);
+        if ((!(serializer.restore(snapshot) = null))) { return 14; } else { ; }
+        if ((!(serializer.error() = "Snapshot contains a missing reference."))) { return 15; } else { ; }
+        setfield(int, field, "referenceId", snapshot.root());
+        if ((!(serializer.restore(snapshot) = null))) { return 16; } else { ; }
+        if ((!(serializer.error() = "Snapshot contains a reference of the wrong class."))) { return 17; } else { ; }
+        return 0;
+    }
+
+    int chessRoundTrip() {
+        Game game, copy;
+        Board board;
+        Square square;
+        Piece pawn;
+        Serializer serializer;
+        SerialSnapshot snapshot;
+        SerialTypes types;
+        Serial restored;
+        MoveRecord history;
+        game = new Game();
+        if ((!(game.play(12, 28, "") = ""))) { return 20; } else { ; }
+        board = getfield(Board, game, "board");
+        square = board.squareAt(28);
+        pawn = square.pieceAt();
+        types = new SerialTypes();
+        if ((!types.register(game))) { return 21; } else { ; }
+        if ((!types.register(board))) { return 22; } else { ; }
+        if ((!types.register(square))) { return 23; } else { ; }
+        if ((!types.register(allocate(Piece, "Piece")))) { return 24; } else { ; }
+        if ((!types.register(game.moveHistory()))) { return 25; } else { ; }
+        if ((!types.register(allocate(Pawn, "Pawn")))) { return 34; } else { ; }
+        if ((!types.register(allocate(Rook, "Rook")))) { return 34; } else { ; }
+        if ((!types.register(allocate(Knight, "Knight")))) { return 34; } else { ; }
+        if ((!types.register(allocate(Bishop, "Bishop")))) { return 34; } else { ; }
+        if ((!types.register(allocate(Queen, "Queen")))) { return 34; } else { ; }
+        if ((!types.register(allocate(King, "King")))) { return 34; } else { ; }
+        square.place(new Queen(true));
+        (game.pieceAt(7)).setCastling(false);
+        serializer = new Serializer(types);
+        snapshot = serializer.capture(game);
+        restored = serializer.restore(snapshot);
+        if ((!(restored instanceof Game))) { return 26; } else { ; }
+        copy = ((Game) restored);
+        if ((!(copy.sideToMove() = (~1)))) { return 27; } else { ; }
+        if ((copy.pieceAt(7)).canCastle()) { return 28; } else { ; }
+        if ((!(getfield(int, copy, "enPassant") = 20))) { return 29; } else { ; }
+        pawn = copy.pieceAt(28);
+        if ((!(pawn.kindOf() = "Queen"))) { return 30; } else { ; }
+        history = copy.moveHistory();
+        if ((!(history.afterKind() = "Pawn"))) { return 31; } else { ; }
+        if ((!(copy.play(52, 36, "") = ""))) { return 32; } else { ; }
+        if ((!(game.pieceAt(36) = null))) { return 33; } else { ; }
+        return 0;
+    }
+
+    int main() {
+        int result;
+        result = this.graphRoundTrip();
+        if ((result = 0)) { result = this.chessRoundTrip(); } else { ; }
+        if ((result = 0)) {
+            out.print_string("Serial graph and chess round trips passed.");
+            out.println();
+        } else { ; }
+        return result;
+    }
+}

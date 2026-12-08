@@ -1,0 +1,216 @@
+class Main ( int failures; ) [
+    Main() { failures = 0; }
+] {
+    void expect(bool okay, String name) {
+        if ((!okay)) {
+            failures = (failures + 1);
+            err.print_string(("FAIL: " + name));
+            err.println();
+        } else { ; }
+    }
+
+    Board kings(int white, int black) {
+        Board board;
+        board = new Board();
+        (board.squareAt(white)).place(new King(true));
+        (board.squareAt(black)).place(new King(false));
+        return board;
+    }
+
+    bool isPiece(Game game, int index, int color, String kind) {
+        Piece piece;
+        piece = game.pieceAt(index);
+        return ((!(piece = null)) & ((piece.colorOf() = color) & (piece.kindOf() = kind)));
+    }
+
+    void standardMoves() {
+        Game game;
+        MoveRecord history;
+        game = new Game();
+        this.expect(this.isPiece(game, 4, 1, "King"), "white king starts on e1");
+        this.expect(this.isPiece(game, 59, (~1), "Queen"), "black queen starts on d8");
+        this.expect((!(game.play(52, 36, "") = "")), "black cannot move first");
+        this.expect((!(game.play(0, 16, "") = "")), "rook cannot jump a pawn");
+        this.expect((!(game.play(12, 36, "") = "")), "pawn cannot move three squares");
+        this.expect((!(game.play(6, 21, "Queen") = "")), "ordinary move cannot promote");
+        this.expect(((game.moveHistory() = null) & (game.sideToMove() = 1)), "rejections preserve turn and history");
+        this.expect((game.play(12, 28, "") = ""), "e2-e4");
+        this.expect((game.play(51, 35, "") = ""), "d7-d5");
+        this.expect((game.play(28, 35, "") = ""), "e4xd5");
+        history = game.moveHistory();
+        this.expect(((history.captureKind() = "Pawn") & (history.captureIndex() = 35)), "capture history");
+        this.expect((game.play(62, 45, "") = ""), "g8-f6 jumps pawns");
+    }
+
+    void pinnedCapture() {
+        Board board;
+        Game game;
+        Piece pinned, target;
+        board = this.kings(4, 56);
+        pinned = new Rook(true);
+        target = new Knight(false);
+        (board.squareAt(12)).place(pinned);
+        (board.squareAt(13)).place(target);
+        (board.squareAt(60)).place(new Rook(false));
+        game = new Game(board, 1, true);
+        this.expect((game.play(12, 13, "") = "Your king would be in check."), "pinned rook cannot leave e-file");
+        this.expect(((game.pieceAt(12) = pinned) & (game.pieceAt(13) = target)), "failed capture restores both exact objects");
+        this.expect(((game.sideToMove() = 1) & (game.moveHistory() = null)), "failed capture preserves turn and history");
+        this.expect((game.play(12, 20, "") = ""), "pinned rook can stay on e-file");
+    }
+
+    void castling() {
+        Board board;
+        Game game;
+        board = this.kings(4, 60);
+        (board.squareAt(7)).place(new Rook(true));
+        (board.squareAt(56)).place(new Rook(false));
+        game = new Game(board, 1, true);
+        this.expect((game.play(4, 6, "") = ""), "white castles kingside");
+        this.expect(this.isPiece(game, 6, 1, "King"), "white castled king on g1");
+        this.expect(this.isPiece(game, 5, 1, "Rook"), "white castled rook on f1");
+        this.expect((game.play(60, 58, "") = ""), "black castles queenside");
+        this.expect(this.isPiece(game, 58, (~1), "King"), "black castled king on c8");
+        this.expect(this.isPiece(game, 59, (~1), "Rook"), "black castled rook on d8");
+    }
+
+    void castleUnderAttack(int rookIndex) {
+        Board board;
+        Game game;
+        Piece rook, king;
+        board = this.kings(4, 56);
+        rook = new Rook(true);
+        king = board.pieceAt(4);
+        (board.squareAt(7)).place(rook);
+        (board.squareAt(rookIndex)).place(new Rook(false));
+        game = new Game(board, 1, true);
+        this.expect((!(game.play(4, 6, "") = "")), "cannot castle out of, through, or into check");
+        this.expect(((game.pieceAt(4) = king) & (game.pieceAt(7) = rook)), "rejected castle restores king and rook");
+        this.expect(((game.pieceAt(5) = null) & (game.pieceAt(6) = null)), "rejected castle clears temporary squares");
+        if ((rookIndex = 62)) {
+            this.expect((game.play(7, 15, "") = ""), "white can make an ordinary move after rejected castle");
+        } else { ; }
+    }
+
+    void castlingRights() {
+        Board board;
+        Game game;
+        board = this.kings(4, 60);
+        (board.squareAt(7)).place(new Rook(true));
+        game = new Game(board, 1, true);
+        this.expect((game.play(7, 15, "") = ""), "rook leaves h1");
+        this.expect((game.play(60, 52, "") = ""), "black waits");
+        this.expect((game.play(15, 7, "") = ""), "rook returns to h1");
+        this.expect((game.play(52, 60, "") = ""), "black waits again");
+        this.expect((!(game.play(4, 6, "") = "")), "rook's return does not restore castling rights");
+
+        board = this.kings(4, 56);
+        (board.squareAt(7)).place(new Rook(true));
+        (board.squareAt(15)).place(new Rook(true));
+        (board.squareAt(22)).place(new Knight(false));
+        game = new Game(board, (~1), true);
+        this.expect((game.play(22, 7, "") = ""), "black captures original h1 rook");
+        this.expect((game.play(15, 7, "") = ""), "replacement rook recaptures on h1");
+        this.expect((game.play(56, 48, "") = ""), "black waits after the capture");
+        this.expect((!(game.play(4, 6, "") = "")), "captured rook's right is permanently lost");
+    }
+
+    void enPassant(bool expire) {
+        Board board;
+        Game game;
+        MoveRecord record;
+        board = this.kings(4, 60);
+        (board.squareAt(36)).place(new Pawn(true));
+        (board.squareAt(51)).place(new Pawn(false));
+        game = new Game(board, (~1), false);
+        this.expect((game.play(51, 35, "") = ""), "d7-d5 offers en passant");
+        if (expire) {
+            this.expect((game.play(4, 5, "") = ""), "white declines en passant");
+            this.expect((game.play(60, 59, "") = ""), "black makes a reply");
+            this.expect((!(game.play(36, 43, "") = "")), "en passant expires after one turn");
+        } else {
+            this.expect((!(game.play(36, 45, "") = "")), "illegal move does not consume en passant");
+            this.expect((game.play(36, 43, "") = ""), "e5xd6 en passant");
+            this.expect((game.pieceAt(35) = null), "en passant removes pawn from d5");
+            this.expect(this.isPiece(game, 43, 1, "Pawn"), "en passant lands on d6");
+            record = game.moveHistory();
+            this.expect(((record.captureIndex() = 35) & (record.captureKind() = "Pawn")), "en passant capture history uses d5");
+        }
+    }
+
+    void enPassantExposesKing() {
+        Board board;
+        Game game;
+        MoveRecord record;
+        Piece mover, captured;
+        board = this.kings(39, 60);
+        mover = new Pawn(true);
+        captured = new Pawn(false);
+        (board.squareAt(38)).place(mover);
+        (board.squareAt(53)).place(captured);
+        (board.squareAt(32)).place(new Rook(false));
+        game = new Game(board, (~1), false);
+        this.expect((game.play(53, 37, "") = ""), "f7-f5 offers en passant");
+        record = game.moveHistory();
+        this.expect((game.play(38, 45, "") = "Your king would be in check."), "en passant cannot expose king to a rook");
+        this.expect(((game.pieceAt(38) = mover) & (game.pieceAt(37) = captured)), "failed en passant restores both pawns");
+        this.expect(((game.pieceAt(45) = null) & (game.moveHistory() = record)), "failed en passant clears target and keeps history");
+        this.expect((game.sideToMove() = 1), "failed en passant keeps turn");
+    }
+
+    void promotion(String kind) {
+        Board board;
+        Game game;
+        MoveRecord promoted, previous;
+        board = this.kings(4, 63);
+        (board.squareAt(40)).place(new Pawn(true));
+        game = new Game(board, 1, false);
+        this.expect((game.play(40, 48, "") = ""), "a6-a7");
+        this.expect((game.play(63, 55, "") = ""), "black waits for promotion");
+        previous = game.moveHistory();
+        this.expect((game.play(48, 56, "King") = "Choose a promotion piece."), "king promotion is rejected");
+        this.expect((game.moveHistory() = previous), "invalid promotion leaves history unchanged");
+        this.expect(this.isPiece(game, 48, 1, "Pawn"), "invalid promotion leaves pawn in place");
+        this.expect((game.play(48, 56, kind) = ""), ("promotes to " + kind));
+        this.expect(this.isPiece(game, 56, 1, kind), ("board shows promoted " + kind));
+        promoted = game.moveHistory();
+        this.expect(((promoted.beforeKind() = "Pawn") & (promoted.afterKind() = kind)), "promotion records both kinds");
+        previous = previous.older();
+        this.expect((previous.afterKind() = "Pawn"), "previous pawn move still shows a pawn");
+    }
+
+    void stalemate() {
+        Board board;
+        Game game;
+        board = this.kings(42, 56);
+        (board.squareAt(50)).place(new Queen(true));
+        game = new Game(board, 1, false);
+        this.expect((game.play(50, 41, "") = ""), "Qb6 stalemates Ka8");
+        this.expect((game.status() = "Draw by stalemate."), "no legal reply without check is stalemate");
+        this.expect((game.play(56, 57, "") = "Game is over."), "game over rejects moves");
+    }
+
+    int main() {
+        this.standardMoves();
+        this.pinnedCapture();
+        this.castling();
+        this.castleUnderAttack(60);
+        this.castleUnderAttack(61);
+        this.castleUnderAttack(62);
+        this.castlingRights();
+        this.enPassant(false);
+        this.enPassant(true);
+        this.enPassantExposesKing();
+        this.promotion("Queen");
+        this.promotion("Rook");
+        this.promotion("Bishop");
+        this.promotion("Knight");
+        this.stalemate();
+        if ((failures = 0)) {
+            out.print_string("Engine rule tests passed.");
+            out.println();
+            return 0;
+        } else { ; }
+        return 1;
+    }
+}

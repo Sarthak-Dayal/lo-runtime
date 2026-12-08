@@ -1,0 +1,30 @@
+// The private native bridge maps these reads and frame writes to the two channels.
+class Main () {
+    void draw(ChessConsole console) {
+        out.print_string(("\u{1e}" + console.boardFrame()));
+    }
+
+    int main() {
+        ChessConsole console;
+        String source, payload;
+        StoreConfig stores;
+        stores = new StoreConfig();
+        console = new ChessConsole(stores.open());
+        out.print_string("LiveOak Chess. Type help for commands.");
+        out.println();
+        console.load("", true);
+        console.printBoard();
+        this.draw(console);
+        while ((!console.done())) {
+            out.print_string("\u{1f}> ");
+            source = in.read_string();
+            if ((source = "closed")) { return 0; } else { ; }
+            payload = in.read_string();
+            if ((source = "terminal")) { console.terminalCommand(payload); } else {
+                if ((source = "gui")) { console.guiEvent(payload); } else { ; }
+            }
+            if ((!console.done())) { this.draw(console); } else { ; }
+        }
+        return 0;
+    }
+}

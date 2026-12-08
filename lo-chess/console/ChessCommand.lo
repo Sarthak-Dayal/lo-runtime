@@ -1,0 +1,62 @@
+class ChessCommand ( String verb, target, field, value, problem; ) {
+    String action() { return verb; }
+    String subject() { return target; }
+    String fieldName() { return field; }
+    String argument() { return value; }
+    String error() { return problem; }
+}
+
+class ChessCommandParser ( CommandLine words; ) [
+    ChessCommandParser() { words = new CommandLine(); }
+] {
+    ChessCommand invalid(String message) {
+        return new ChessCommand("", "", "", "", message);
+    }
+
+    ChessCommand parse(String line) {
+        CommandTokens list;
+        CommandToken token;
+        String verb, a, b, c;
+        int count;
+        list = words.parse(line);
+        if ((!(list.error() = ""))) { return this.invalid(list.error()); } else { ; }
+        token = list.first();
+        if ((token = null)) { return new ChessCommand("", "", "", "", ""); } else { ; }
+        verb = token.text();
+        token = token.next();
+        count = 0;
+        while ((!(token = null))) {
+            count = (count + 1);
+            if ((count = 1)) { a = token.text(); } else { ; }
+            if ((count = 2)) { b = token.text(); } else { ; }
+            if ((count = 3)) { c = token.text(); } else { ; }
+            if ((count > 3)) { break; } else { ; }
+            token = token.next();
+        }
+        if ((verb = "move")) {
+            if ((!((count = 2) | (count = 3)))) {
+                return this.invalid("Usage: move <from> <to> [promotion]");
+            } else { ; }
+        } else {
+            if ((verb = "inspect")) {
+                if ((!(count = 1))) { return this.invalid("Usage: inspect <square|game>"); } else { ; }
+            } else {
+                if ((verb = "set")) {
+                    if ((!(count = 3))) { return this.invalid("Usage: set <square|game> <field> <value>"); } else { ; }
+                } else {
+                    if ((verb = "load")) {
+                        if ((count > 1)) { return this.invalid("Usage: load [save-file]"); } else { ; }
+                        return new ChessCommand(verb, a, "", "", "");
+                    } else { ; }
+                    if (((verb = "new") |
+                         ((verb = "board") | ((verb = "help") | (verb = "quit"))))) {
+                        if ((!(count = 0))) { return this.invalid("This command takes no arguments."); } else { ; }
+                    } else {
+                        return this.invalid("Unknown command. Type help for commands.");
+                    }
+                }
+            }
+        }
+        return new ChessCommand(verb, a, b, c, "");
+    }
+}

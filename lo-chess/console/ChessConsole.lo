@@ -1,0 +1,303 @@
+class ChessConsole (
+    Game game;
+    GameStore store;
+    Inspector inspector;
+    BoardText boardText;
+    ChessCommandParser parser;
+    CommandLine guiWords;
+    int selected, promotionTarget, previousFrom, previousTo, revision;
+    String message;
+    bool stopped;
+) [
+    ChessConsole(GameStore storage) {
+        game = new Game();
+        store = storage;
+        inspector = new Inspector();
+        boardText = new BoardText();
+        parser = new ChessCommandParser();
+        guiWords = new CommandLine();
+        selected = (~1);
+        promotionTarget = (~1);
+        previousFrom = (~1);
+        previousTo = (~1);
+    }
+] {
+    bool done() { return stopped; }
+    Game position() { return game; }
+    void printBoard() { boardText.printBoard(game); }
+
+    void line(String text) {
+        out.print_string(text);
+        out.println();
+    }
+
+    void answer(String text) {
+        message = text;
+        this.line(text);
+    }
+
+    void help() {
+        this.line("move <from> <to> [Queen|Rook|Bishop|Knight]");
+        this.line("board");
+        this.line("inspect <square|game>");
+        this.line("set <square> kind <piece>");
+        this.line("set <square> color <White|Black>");
+        this.line("set <square> position <destination>");
+        this.line("set <square> castling <true|false>");
+        this.line("new");
+        this.line("load [save-file]");
+        this.line("help");
+        this.line("quit");
+    }
+
+    void clearSelection() {
+        selected = (~1);
+        promotionTarget = (~1);
+    }
+
+    void changed() {
+        String path;
+        revision = (revision + 1);
+        path = store.save(game);
+        if ((path = "")) {
+            this.line("Game state was not saved.");
+        } else {
+            this.line(("Game state saved to " + path));
+        }
+        this.printBoard();
+    }
+
+    void move(ChessCommand command, bool fromGui) {
+        int source, target;
+        String problem, echo;
+        source = boardText.squareIndex(command.subject());
+        target = boardText.squareIndex(command.fieldName());
+        if (((source < 0) | (target < 0))) { this.answer("Invalid square."); } else {
+            problem = game.play(source, target, command.argument());
+            if ((fromGui & (!(problem = "Choose a promotion piece.")))) {
+                echo = (("> move " + command.subject()) + (" " + command.fieldName()));
+                if ((!(command.argument() = ""))) {
+                    echo = (echo + (" " + command.argument()));
+                } else { ; }
+                this.line(echo);
+            } else { ; }
+            if ((problem = "")) {
+                previousFrom = source;
+                previousTo = target;
+                this.clearSelection();
+                this.answer("Move accepted.");
+                this.changed();
+            } else {
+                if ((problem = "Choose a promotion piece.")) {
+                    selected = source;
+                    promotionTarget = target;
+                } else { this.clearSelection(); }
+                this.answer(problem);
+                if ((!(promotionTarget < 0))) { this.promotionMenu(); } else { ; }
+            }
+        }
+    }
+
+    void inspect(String subject) {
+        int index;
+        Piece piece;
+        if ((subject = "game")) { inspector.inspectGame(game); } else {
+            index = boardText.squareIndex(subject);
+            if ((index < 0)) { this.answer("Invalid square."); } else {
+                piece = game.pieceAt(index);
+                if ((piece = null)) { this.answer("There is no piece on that square."); } else {
+                    inspector.inspectPiece(piece);
+                }
+            }
+        }
+    }
+
+    void edit(ChessCommand command) {
+        int index;
+        String problem;
+        if ((command.subject() = "game")) {
+            problem = "Use set <square> castling <true|false>.";
+        } else {
+            index = boardText.squareIndex(command.subject());
+            problem = ((index < 0) ? "Invalid square." :
+                       inspector.setPiece(game, index, command.fieldName(), command.argument()));
+        }
+        if ((problem = "")) {
+            this.answer(((command.subject() + ".") + (command.fieldName() + (" = " + command.argument()))));
+            this.changed();
+        } else { this.answer(problem); }
+    }
+
+    void replaceGame(Game replacement) {
+        game = replacement;
+        this.clearSelection();
+        previousFrom = (~1);
+        previousTo = (~1);
+    }
+
+    void load(String name, bool startup) {
+        Game restored;
+        MoveRecord record;
+        restored = store.load(name);
+        if ((restored = null)) {
+            if ((!startup)) { this.answer("No saved game could be loaded."); } else { ; }
+        } else {
+            this.replaceGame(restored);
+            record = game.moveHistory();
+            if ((!(record = null))) {
+                previousFrom = record.fromIndex();
+                previousTo = record.toIndex();
+            } else { ; }
+            revision = (revision + 1);
+            this.answer("Saved game loaded.");
+            if ((!startup)) { this.printBoard(); } else { ; }
+        }
+    }
+
+    void promotionMenu() {
+        this.line("Promote to 1 Queen, 2 Rook, 3 Bishop, or 4 Knight. Type cancel to back out.");
+    }
+
+    void selectPromotion(String choice, bool fromGui) {
+        String kind, command;
+        kind = choice;
+        if ((choice = "1")) { kind = "Queen"; } else { ; }
+        if ((choice = "2")) { kind = "Rook"; } else { ; }
+        if ((choice = "3")) { kind = "Bishop"; } else { ; }
+        if ((choice = "4")) { kind = "Knight"; } else { ; }
+        if ((choice = "cancel")) {
+            this.clearSelection();
+            this.answer("Promotion canceled.");
+        } else {
+            if (game.promotionKind(kind)) {
+                command = (((("move " + boardText.squareName(selected)) +
+                            (" " + boardText.squareName(promotionTarget))) + " ") + kind);
+                this.move(parser.parse(command), fromGui);
+            } else {
+                this.promotionMenu();
+            }
+        }
+    }
+
+    void terminalCommand(String input) {
+        if (((!(promotionTarget < 0)) & (!(input = "quit")))) {
+            this.selectPromotion(input, false);
+        } else {
+            this.dispatch(input, false);
+        }
+    }
+
+    void dispatch(String input, bool fromGui) {
+        ChessCommand command;
+        String action;
+        command = parser.parse(input);
+        action = command.action();
+        message = "";
+        if ((!fromGui)) { this.clearSelection(); } else { ; }
+        if ((!(command.error() = ""))) { this.answer(command.error()); } else {
+            if ((action = "quit")) { stopped = true; } else { ; }
+            if ((action = "help")) { this.help(); } else { ; }
+            if ((action = "board")) { this.printBoard(); } else { ; }
+            if ((action = "inspect")) { this.inspect(command.subject()); } else { ; }
+            if ((action = "set")) { this.edit(command); } else { ; }
+            if ((action = "move")) { this.move(command, fromGui); } else { ; }
+            if ((action = "load")) { this.load(command.subject(), false); } else { ; }
+            if ((action = "new")) {
+                store.newGame();
+                this.replaceGame(new Game());
+                this.answer("New game.");
+                this.changed();
+            } else { ; }
+        }
+    }
+
+    String squareOrDash(int square) {
+        return ((square < 0) ? "-" : boardText.squareName(square));
+    }
+
+    String number(int nonnegative) {
+        int digit;
+        String last;
+        digit = (nonnegative % 10);
+        last = "9";
+        if ((digit = 0)) { last = "0"; } else { ; }
+        if ((digit = 1)) { last = "1"; } else { ; }
+        if ((digit = 2)) { last = "2"; } else { ; }
+        if ((digit = 3)) { last = "3"; } else { ; }
+        if ((digit = 4)) { last = "4"; } else { ; }
+        if ((digit = 5)) { last = "5"; } else { ; }
+        if ((digit = 6)) { last = "6"; } else { ; }
+        if ((digit = 7)) { last = "7"; } else { ; }
+        if ((digit = 8)) { last = "8"; } else { ; }
+        return ((nonnegative < 10) ? last : (this.number((nonnegative / 10)) + last));
+    }
+
+    void guiEvent(String input) {
+        CommandTokens parsed;
+        CommandToken version, event, argument;
+        int target;
+        Piece piece;
+        String action, move;
+        parsed = guiWords.parse(input);
+        version = parsed.first();
+        event = ((version = null) ? null : version.next());
+        if (((!(event = null)) & (version.text() = this.number(revision)))) {
+            action = event.text();
+            argument = event.next();
+            if ((action = "new")) {
+                this.line("> new");
+                this.dispatch("new", true);
+            } else { ; }
+            if ((action = "cancel")) {
+                this.clearSelection();
+                message = "";
+            } else { ; }
+            if (((!(argument = null)) & (game.status() = "Playing"))) {
+                if (((action = "click") & (promotionTarget < 0))) {
+                    target = boardText.squareIndex(argument.text());
+                    if ((!(target < 0))) {
+                        piece = game.pieceAt(target);
+                        if (((!(piece = null)) & (piece.colorOf() = game.sideToMove()))) {
+                            selected = ((selected = target) ? (~1) : target);
+                            message = "";
+                        } else {
+                            if ((!(selected < 0))) {
+                                move = (("move " + boardText.squareName(selected)) + (" " + argument.text()));
+                                this.dispatch(move, true);
+                            } else { ; }
+                        }
+                    } else { ; }
+                } else { ; }
+                if (((action = "promote") & (!(promotionTarget < 0)))) {
+                    this.selectPromotion(argument.text(), true);
+                } else { ; }
+            } else { ; }
+        } else { ; }
+    }
+
+    String boardFrame() {
+        String board, statusLine, last;
+        MoveRecord record;
+        int index;
+        index = 0;
+        while ((index < 64)) {
+            board = (board + boardText.symbol(game.pieceAt(index)));
+            index = (index + 1);
+        }
+        statusLine = boardText.status(game);
+        record = game.moveHistory();
+        if ((!(record = null))) {
+            last = ((record.beforeKind() + (" " + this.squareOrDash(record.fromIndex()))) +
+                    (" to " + this.squareOrDash(record.toIndex())));
+            if ((!(record.beforeKind() = record.afterKind()))) {
+                last = (last + (" promotes to " + record.afterKind()));
+            } else { ; }
+        } else { ; }
+        board = ("STATE\n" + ((this.number(revision) + "\n") + (board + "\n")));
+        board = (board + ((statusLine + "\n") + (message + "\n")));
+        board = (board + ((this.squareOrDash(selected) + "\n") + (this.squareOrDash(previousFrom) + "\n")));
+        board = (board + ((this.squareOrDash(previousTo) + "\n") +
+                         ((promotionTarget < 0) ? "false\n" : "true\n")));
+        return (board + (last + "\n"));
+    }
+}
