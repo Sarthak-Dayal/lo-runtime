@@ -264,12 +264,63 @@ For the negative case, add an `int repeat(int n)` method to `Box[T]` with `requi
 | An override preserves the parent's signature and precondition but returns less than the parent guarantees | Reject its postcondition implication against the parent. |
 | Reflective lookup of the same method name on two specializations | Resolve the appropriate descriptor and validate its concrete parameter and return tags. |
 
-## Reading path
+## Prover options
 
-1. Follow the `SkippingLemma` example to see how a lemma's contract becomes usable from a caller, then trace where each assumption is discharged. This is the model for `@proof use`. [Dafny, *Lemmas and Induction*](https://dafny.org/dafny/OnlineTutorial/Lemmas.html)
-2. Work through the reduce-to-zero decorated program and its verification conditions. Compare its entry, preservation, and exit obligations with `countdown` above. [*Software Foundations*, *Hoare Logic, Part II*](https://softwarefoundations.cis.upenn.edu/plf-current/Hoare2.html)
-3. Read the sections on implication and equality to see how an explicit proof assistant represents evidence. Reproduce reflexivity in Lean and compare its theorem statement with the generic lemma header here. [*Theorem Proving in Lean 4*, *Propositions and Proofs*](https://lean-lang.org/theorem_proving_in_lean4/Propositions-and-Proofs/) · [*Quantifiers and Equality*](https://lean-lang.org/theorem_proving_in_lean4/Quantifiers-and-Equality/)
-4. Read the definition of modular addition and signed comparison, then encode the failing `Increase` lemma with a bit-vector constant. This shows why the solver must model LiveOak's machine integers. [SMT-LIB, *FixedSizeBitVectors*](https://smt-lib.org/theories-FixedSizeBitVectors.shtml)
-5. Read the introduction and the supertype-abstraction discussion. Apply the static-receiver rule to `Meter[int]`, and identify which implication would let the proof remain valid after dispatch. [Leavens and Naumann, *Behavioral Subtyping, Specification Inheritance, and Modular Reasoning*](https://www.cs.ucf.edu/~leavens/tech-reports/ISU/TR06-20/TR.pdf)
-6. Read the description of Boogie's imperative commands and logical assertions. Trace how replacing writes with fresh values supports small verification queries with source locations. [Leino, *This is Boogie 2*](https://www.microsoft.com/en-us/research/publication/this-is-boogie-2-2/)
-7. Follow the monomorphization collection example. In LiveOak, the corresponding worklist also collects concrete parents, field layouts, and reflection descriptors. [*Rust Compiler Development Guide*, *Monomorphization*](https://rustc-dev-guide.rust-lang.org/backend/monomorph.html)
+Start the backend experiment with **Z3** and prototype the annotation style in **Dafny**. Save the backend queries as SMT-LIB so cvc5 can run the same inputs.
+
+| Tool | What to try | Decision it informs |
+| --- | --- | --- |
+| **Z3** | Check verification conditions over signed 32-bit bit vectors and equality. Inspect models for failed contracts. [Z3 bit-vector guide](https://microsoft.github.io/z3guide/docs/theories/Bitvectors/) | Whether the solver interface gives enough information to report failures at their LiveOak source locations. |
+| **cvc5** | Replay the SMT-LIB queries. Export an Alethe certificate for an unsatisfiable query and check it with Carcara. [cvc5 quickstart](https://cvc5.github.io/docs/latest/binary/quickstart.html) · [Alethe proofs](https://cvc5.github.io/docs/cvc5-1.3.0/proofs/output_alethe.html) | Whether to accept the solver's `unsat` result directly or require a certificate for the logics LiveOak emits. |
+| **Dafny** | Write contracts, generic lemmas, and loop invariants with a working verifier. [Dafny, *Lemmas and Induction*](https://dafny.org/dafny/OnlineTutorial/Lemmas.html) | Whether LiveOak's proposed `requires`, `ensures`, `assert`, and `use` forms cover the proofs you want to write. |
+| **Lean 4** | Write implications and equality proofs as terms and have the kernel check them. [Lean, *Tactic Proofs*](https://lean-lang.org/doc/reference/latest/Tactic-Proofs/) | Whether explicit proof terms would be worth adding to the source language. |
+
+A certificate checker validates the solver's conclusion about the emitted formula. Checking that the formula expresses the intended LiveOak semantics remains part of the verifier's soundness argument.
+
+## Practice projects
+
+### 1. Reproduce the overflow and override counterexamples
+
+Save the following query as `overflow.smt2`. Run `z3 -smt2 overflow.smt2` or `cvc5 overflow.smt2`. The query asks for a signed 32-bit value whose increment is at most the original value.
+
+```smt2
+(set-logic QF_BV)
+(set-option :produce-models true)
+(declare-const n (_ BitVec 32))
+(assert (not (bvsgt (bvadd n #x00000001) n)))
+(check-sat)
+(get-value (n))
+```
+
+Expect `sat` with `n = #x7fffffff`, or 2147483647. Add `(assert (bvslt n #x7fffffff))` before `check-sat` and remove `get-value`. Expect `unsat`. Then query `PreBase & !PreChild` for `PositiveMeter.echo` after substituting `T = int`. The parent's precondition is `true`, and zero is a witness against the child's `n > 0`. For each failure, write the diagnostic you would want LiveOak to report. [SMT-LIB bit-vector semantics](https://smt-lib.org/theories-FixedSizeBitVectors.shtml)
+
+### 2. Build a tiny verification-condition generator
+
+Use a hand-built AST with assignment, `if`, `assert`, and `while`. Emit obligations for each assertion and for loop entry, invariant preservation, and exit. Verify a countdown with `requires n >= 0`, a plain integer local `i` initialized to `n`, invariant `i >= 0`, and a postcondition that the result is zero. Remove the invariant and inspect the failed obligation. In an 8-bit version, enumerate all 256 values and check the result with a simple interpreter for every input satisfying the precondition. Try replaying a counterexample to see whether it describes an actual execution or a state introduced by the verifier's loop abstraction. [*Software Foundations*, *Hoare Logic, Part I*](https://softwarefoundations.cis.upenn.edu/plf-current/Hoare.html) · [*Hoare Logic, Part II*](https://softwarefoundations.cis.upenn.edu/plf-current/Hoare2.html)
+
+### 3. Prototype contracts and lemma use in Dafny
+
+Write a generic equality lemma and call it with both `int` and `bool`. Port the countdown and note which annotations the verifier needs. Follow the `SkippingLemma` example to see what a caller must establish before it can use a lemma's conclusion. [Dafny, *Lemmas and Induction*](https://dafny.org/dafny/OnlineTutorial/Lemmas.html)
+
+Then trace the reflection example in this document. With `requires n > 0`, a direct `repeat(1)` can prove its precondition. The same arguments passed by `invoke` hit the proposed runtime guard because reflective entry requires a precondition that holds for all well-typed inputs. Include a third call to an unconditional method and decide whether the policy covers your reflective use cases.
+
+### 4. Build a small SAT solver and certificate checker
+
+Implement DPLL with branching and unit propagation. For an unsatisfiable input such as `(p | q) & !p & !q`, emit resolution steps ending in the empty clause. Have a separate checker recompute each step from its parent clauses. Change a pivot in the certificate and confirm the checker rejects it. This gives you a small example of the work involved in requiring certificates from a LiveOak backend. [CMU, *Verification with Certificates*](https://www.cs.cmu.edu/~15414/s22/assignments/mp2.pdf#page=3)
+
+## Textbook chapters
+
+For an initial design review, read **Leino Ch. 2** and build the tiny verifier. Use the overflow and override queries as its first regression cases.
+
+| Topic | Chapters and what to read them for |
+| --- | --- |
+| Contracts and verification conditions | K. Rustan M. Leino, *Program Proofs*, **Ch. 2, “Making It Formal,”** especially §§2.3 and 2.5–2.10 on weakest preconditions, branches, assertions, and calls. Continue with **Ch. 5, “Lemmas and Proofs,”** for `@proof use` and **Ch. 11, “Loops,”** for invariants. [Publisher's contents](https://mitp-content-server.mit.edu/books/content/sectbyfn/books_pres_0/15037/TOC_Leino.pdf) |
+| Hoare logic exercises | *Software Foundations*, Vol. 2, *Programming Language Foundations*, **“Hoare Logic, Part I”** and **“Hoare Logic, Part II.”** Work through the reduce-to-zero example and derive the entry, preservation, and exit obligations. [Part I](https://softwarefoundations.cis.upenn.edu/plf-current/Hoare.html) · [Part II](https://softwarefoundations.cis.upenn.edu/plf-current/Hoare2.html) |
+| SAT and SMT internals | Daniel Kroening and Ofer Strichman, *Decision Procedures*, **2nd ed., Ch. 2** on propositional decision procedures, **Ch. 4** on equality and uninterpreted functions, and **Ch. 6** on bit vectors. Read Ch. 6 with the overflow lab and Ch. 2 before implementing DPLL. [Springer textbook](https://link.springer.com/book/10.1007/978-3-662-50497-0) |
+| Proof terms | *Theorem Proving in Lean 4*, **Ch. 3, “Propositions and Proofs,”** and **Ch. 4, “Quantifiers and Equality.”** Write implication introduction and equality reflexivity as proof terms, then compare the generic equality statement with the LiveOak lemma header. [Chapter 3](https://lean-lang.org/theorem_proving_in_lean4/Propositions-and-Proofs/) · [Chapter 4](https://lean-lang.org/theorem_proving_in_lean4/Quantifiers-and-Equality/) |
+| Inheritance and type parameters | Benjamin C. Pierce, *Types and Programming Languages*, **Ch. 19, “Case Study: Featherweight Java,”** for nominal inheritance and method lookup, and **Ch. 23, “Universal Types,”** for type parameters. Then apply Leavens and Naumann's static-receiver reasoning to both contract implications for the `Meter[int]` override. [Textbook contents](https://mitpress.ublish.com/book/types-and-programming-languages) · [Behavioral subtyping paper](https://www.cs.ucf.edu/~leavens/tech-reports/ISU/TR06-20/TR.pdf) |
+
+### Further reading for implementation
+
+- Trace how Boogie's commands and assertions represent assignment and control flow. Use that example when deciding where to store fresh symbolic values and source locations. [Leino, *This is Boogie 2*](https://www.microsoft.com/en-us/research/publication/this-is-boogie-2-2/)
+- Follow the Rust monomorphization collection example. In LiveOak, the corresponding traversal also collects concrete parents, field layouts, and reflection descriptors. [*Rust Compiler Development Guide*, *Monomorphization*](https://rustc-dev-guide.rust-lang.org/backend/monomorph.html)
